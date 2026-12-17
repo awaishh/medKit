@@ -8,6 +8,7 @@ for (const j of jobs) await ddb.send(new DeleteCommand({ TableName: T.jobs, Key:
 for (const r of await scan(T.riders)) {
   r.status = "FREE";
   delete r.jobId;
+  r.online = false;
   await put(T.riders, r);
 }
 console.log(`🧹 medBook: cleared ${jobs.length} jobs, all riders free`);

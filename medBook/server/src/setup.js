@@ -1,4 +1,5 @@
-// Creates medBook's DynamoDB tables and seeds delivery riders.
+// Creates medBook's DynamoDB tables and seeds delivery captains (riders).
+// Demo login: captain@gmail.com, OTP 1234.
 import { CreateTableCommand, waitUntilTableExists } from "@aws-sdk/client-dynamodb";
 import { ddbRaw, put, T } from "./db.js";
 
@@ -23,10 +24,11 @@ for (const { TableName, key } of tables) {
 }
 
 const riders = [
-  { riderId: "rider_1", name: "Ravi Kumar", vehicle: "🛵 Scooter DL-3S-1234", phone: "+91-98000-00001", status: "FREE" },
-  { riderId: "rider_2", name: "Sunita Yadav", vehicle: "🛵 Scooter DL-8C-5678", phone: "+91-98000-00002", status: "FREE" },
+  { riderId: "rider_1", name: "Arjun Mehta", email: "captain@gmail.com", vehicle: "Scooter · DL-3S-1234", phone: "+91-98000-00001", status: "FREE", online: false },
+  { riderId: "rider_2", name: "Ravi Kumar", email: "ravi@gmail.com", vehicle: "Scooter · DL-8C-5678", phone: "+91-98000-00002", status: "FREE", online: false },
+  { riderId: "rider_3", name: "Sunita Yadav", email: "sunita@gmail.com", vehicle: "Scooter · DL-5S-9012", phone: "+91-98000-00003", status: "FREE", online: false },
 ];
 for (const r of riders) {
   await put(T.riders, r);
-  console.log("✅ rider", r.name);
+  console.log("✅ rider", r.name, `<${r.email}>`);
 }
