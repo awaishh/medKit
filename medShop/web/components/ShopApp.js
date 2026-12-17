@@ -1,12 +1,23 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { Search, Timer, Store, Package, PackageX, Boxes, Minus, Plus, ShoppingBag, MapPin, Route, Check, X, Truck, Wifi, WifiOff, Pill } from "lucide-react";
 import { api, getSocket, joinRoom } from "@/lib/api";
+import Logo from "@/components/Logo";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { Progress } from "@/components/ui/progress";
+import { Card, CardContent } from "@/components/ui/card";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { cn } from "@/lib/utils";
 
 const STATE = {
-  ACCEPTED: { label: "Accepted · waiting for confirmation", tone: "ok" },
-  CONFIRMED: { label: "Confirmed · pack it, rider is on the way", tone: "ok" },
-  DECLINED: { label: "Declined · sent to next store", tone: "muted" },
-  EXPIRED: { label: "Missed · sent to next store", tone: "muted" },
+  ACCEPTED: { label: "Accepted · waiting for confirmation", tone: "text-primary" },
+  CONFIRMED: { label: "Confirmed · pack it, rider is coming", tone: "text-primary" },
+  DECLINED: { label: "Declined · sent to next store", tone: "text-muted-foreground" },
+  EXPIRED: { label: "Missed · sent to next store", tone: "text-muted-foreground" },
 };
 const mapsLink = (from, to) => `https://www.google.com/maps/dir/?api=1&origin=${from.lat},${from.lng}&destination=${to.lat},${to.lng}`;
 
@@ -77,122 +88,156 @@ export default function ShopApp({ initialShop, catalog }) {
   }, [catalog, query, cat]);
   const pending = reqs.filter((r) => r.state === "PENDING" && r.expiresAt > now);
   const outCount = catalog.filter((c) => !(inv[c.id] > 0)).length;
+  const eta = shop.prepMins + 10;
 
   return (
-    <div className="store">
-      <header className="sbar">
-        <a href="/" className="slogo"><img src="/logo.svg" alt="" /><span>med<b>Shop</b></span></a>
-        <div className="sloc">
-          <div className="seta">Delivery in {shop.prepMins + 10} minutes</div>
-          <div className="saddr">{shop.name} · {shop.address}</div>
+    <div className="min-h-screen">
+      {/* header */}
+      <header className="sticky top-0 z-30 border-b bg-brand-yellow">
+        <div className="flex flex-wrap items-center gap-4 px-6 py-3">
+          <Link href="/"><Logo /></Link>
+          <div className="hidden min-w-0 border-l border-black/10 pl-4 md:block">
+            <div className="flex items-center gap-1.5 font-bold"><Timer className="size-4" /> Delivery in {eta} minutes</div>
+            <div className="max-w-72 truncate text-sm text-black/60">{shop.name} · {shop.address}</div>
+          </div>
+          <div className="relative min-w-64 flex-1">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder='Search "paracetamol", "thyroid", "cough syrup"…' className="h-11 rounded-xl border-black/10 bg-white pl-10" />
+          </div>
+          <label className="flex items-center gap-2 rounded-xl bg-white/60 px-3 py-2 text-sm font-semibold">
+            <Switch checked={!!shop.autoMode} onCheckedChange={toggleAuto} /> Auto-accept
+          </label>
+          <Badge className={cn("h-8 gap-1.5 rounded-full px-3", online ? "bg-primary text-white" : "bg-black/20 text-black")}>
+            {online ? <Wifi className="size-3.5" /> : <WifiOff className="size-3.5" />} {online ? "Store online" : "Offline"}
+          </Badge>
         </div>
-        <div className="ssearch">
-          <span>⌕</span>
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder='Search "paracetamol", "thyroid", "cough syrup"…' />
-        </div>
-        <label className="sauto" title="Reply automatically from stock">
-          <input type="checkbox" checked={!!shop.autoMode} onChange={toggleAuto} />
-          <span className="track"><span /></span> Auto-accept
-        </label>
-        <span className={`slive ${online ? "on" : ""}`}>{online ? "● Store online" : "○ Offline"}</span>
       </header>
 
-      <div className="sbody">
-        <main className="scatalog">
-          <div className="sstats">
-            <div><b>{catalog.length}</b> products</div>
-            <div><b>{catalog.length - outCount}</b> in stock</div>
-            <div className={outCount ? "warn" : ""}><b>{outCount}</b> out of stock</div>
+      <div className="grid gap-6 p-6 xl:grid-cols-[minmax(0,1fr)_400px]">
+        {/* catalogue */}
+        <main className="min-w-0">
+          <div className="mb-4 grid gap-3 sm:grid-cols-3">
+            <Stat icon={Boxes} label="Products" value={catalog.length} />
+            <Stat icon={Package} label="In stock" value={catalog.length - outCount} tone="text-primary" />
+            <Stat icon={PackageX} label="Out of stock" value={outCount} tone={outCount ? "text-destructive" : ""} />
           </div>
-          <div className="scats">
-            {cats.map((c) => <button key={c} className={c === cat ? "on" : ""} onClick={() => setCat(c)}>{c}</button>)}
+          <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
+            {cats.map((c) => (
+              <button key={c} onClick={() => setCat(c)}
+                className={cn("whitespace-nowrap rounded-full border px-4 py-1.5 text-sm font-semibold transition",
+                  c === cat ? "border-primary bg-secondary text-secondary-foreground" : "bg-card text-muted-foreground hover:text-foreground")}>
+                {c}
+              </button>
+            ))}
           </div>
-          <div className="sgrid">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-4">
             {items.map((c) => {
               const qty = inv[c.id] ?? 0;
               return (
-                <div key={c.id} className={`pcard ${qty ? "" : "oos"}`}>
-                  <div className="pimg">
-                    <img src={c.imageUrl} alt={`${c.brand} ${c.strength}`} />
-                    {!qty && <span className="oosbadge">Out of stock</span>}
+                <Card key={c.id} className="group gap-0 rounded-2xl p-3 transition hover:-translate-y-0.5 hover:shadow-lg">
+                  <div className="relative overflow-hidden rounded-xl bg-muted">
+                    <img src={c.imageUrl} alt={`${c.brand} ${c.strength}`} className={cn("aspect-[300/280] w-full object-contain transition group-hover:scale-105", !qty && "opacity-40 grayscale")} />
+                    {!qty && <Badge className="absolute left-2 top-2 bg-destructive text-white shadow">Out of stock</Badge>}
                   </div>
-                  <div className="ptime">⏱ {shop.prepMins + 10} MINS</div>
-                  <div className="pname">{c.brand} {c.strength}</div>
-                  <div className="ppack">{c.pack}</div>
-                  <div className="prow">
-                    <div className="pprice">₹{c.price}</div>
+                  <Badge variant="secondary" className="mt-3 w-fit gap-1 rounded-md px-1.5 text-[10px] font-bold uppercase"><Timer className="size-3" /> {eta} mins</Badge>
+                  <div className="mt-1.5 line-clamp-2 min-h-10 text-sm font-bold leading-tight">{c.brand} {c.strength}</div>
+                  <div className="text-xs text-muted-foreground">{c.pack}</div>
+                  <div className="mt-3 flex items-center justify-between">
+                    <span className="font-bold">₹{c.price}</span>
                     {qty ? (
-                      <div className="stepper">
-                        <button onClick={() => setStock(c.id, qty - 1)}>−</button>
-                        <span>{qty}</span>
-                        <button onClick={() => setStock(c.id, qty + 1)}>+</button>
+                      <div className="flex items-center overflow-hidden rounded-lg bg-primary text-white">
+                        <button className="px-2 py-1.5 hover:bg-black/10" onClick={() => setStock(c.id, qty - 1)}><Minus className="size-3.5" /></button>
+                        <span className="min-w-6 text-center text-sm font-bold">{qty}</span>
+                        <button className="px-2 py-1.5 hover:bg-black/10" onClick={() => setStock(c.id, qty + 1)}><Plus className="size-3.5" /></button>
                       </div>
                     ) : (
-                      <button className="addbtn" onClick={() => setStock(c.id, 10)}>RESTOCK</button>
+                      <Button size="sm" variant="outline" className="h-8 border-primary font-bold text-primary hover:bg-secondary" onClick={() => setStock(c.id, 10)}>Restock</Button>
                     )}
                   </div>
-                </div>
+                </Card>
               );
             })}
-            {items.length === 0 && <div className="sempty">No products match “{query}”.</div>}
+            {items.length === 0 && <p className="text-muted-foreground">No products match “{query}”.</p>}
           </div>
         </main>
 
-        <aside className="sorders">
-          <div className="sohead">
-            <h2>Live orders</h2>
-            {pending.length > 0 && <span className="sobadge">{pending.length} new</span>}
-          </div>
-          {error && <div className="serr">{error}</div>}
-          {reqs.length === 0 && (
-            <div className="soempty">
-              <div className="bag">🛍️</div>
-              No orders yet.<br />New orders from medKit appear here instantly.
+        {/* live orders */}
+        <aside className="xl:sticky xl:top-24 xl:max-h-[calc(100vh-7rem)] xl:overflow-y-auto">
+          <Card className="gap-0 rounded-3xl py-0">
+            <div className="flex items-center justify-between border-b px-5 py-4">
+              <h2 className="flex items-center gap-2 text-lg font-bold"><ShoppingBag className="size-5 text-primary" /> Live orders</h2>
+              {pending.length > 0 && <Badge variant="destructive" className="animate-pulse">{pending.length} new</Badge>}
             </div>
-          )}
-          {reqs.map((r) => {
-            const left = Math.max(0, (r.expiresAt || 0) - now);
-            const live = r.state === "PENDING" && left > 0;
-            const pct = Math.min(100, (left / ((r.timeoutSec || 60) * 1000)) * 100);
-            const st = STATE[r.state] || STATE.EXPIRED;
-            return (
-              <div key={r.requestId} className={`ocard ${live ? "live" : ""}`}>
-                <div className="otop">
-                  <span className="oid">#{r.orderId.replace("ord_", "").toUpperCase()}</span>
-                  {live ? <span className="otimer">{Math.ceil(left / 1000)}s</span> : <span className={`ostate ${st.tone}`}>{st.label}</span>}
+            <CardContent className="space-y-4 p-4">
+              {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+              {reqs.length === 0 && (
+                <div className="flex flex-col items-center py-12 text-center text-muted-foreground">
+                  <span className="mb-3 flex size-14 items-center justify-center rounded-2xl bg-secondary text-primary"><Store className="size-7" /></span>
+                  <div className="font-semibold text-foreground">No orders yet</div>
+                  New orders from medKit appear here instantly.
                 </div>
-                {live && <div className="obar"><div style={{ width: `${pct}%` }} /></div>}
-                <div className="ocust">
-                  {r.patientName} · {r.distanceKm != null ? `${r.distanceKm} km away` : r.address}
-                  {r.customerLocation && <> · <a href={mapsLink(shop, r.customerLocation)} target="_blank" rel="noreferrer">Route</a></>}
-                </div>
-                {r.items.map((it) => (
-                  <div key={it.medicineId} className="oitem">
-                    {it.imageUrl ? <img src={it.imageUrl} alt="" /> : <div className="noimg">💊</div>}
-                    <div className="grow">
-                      <div className="oname">{it.name} {it.strength}</div>
-                      <div className={`ostock ${inv[it.catalogId] ? "" : "zero"}`}>
-                        {it.catalogId ? (inv[it.catalogId] ? `${inv[it.catalogId]} in stock` : "Out of stock") : "Not in catalogue"} · qty {it.quantity}
+              )}
+              {reqs.map((r) => {
+                const left = Math.max(0, (r.expiresAt || 0) - now);
+                const live = r.state === "PENDING" && left > 0;
+                const pct = Math.min(100, (left / ((r.timeoutSec || 60) * 1000)) * 100);
+                const st = STATE[r.state] || STATE.EXPIRED;
+                return (
+                  <div key={r.requestId} data-live={live ? "1" : undefined} data-state={r.state} className={cn("rounded-2xl border p-4 transition", live ? "live-ring border-primary bg-secondary/30" : "bg-card")}>
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold tracking-wide">#{r.orderId.replace("ord_", "").toUpperCase()}</span>
+                      {live ? <Badge className="bg-foreground text-brand-yellow">{Math.ceil(left / 1000)}s</Badge> : <span className={cn("text-xs font-semibold", st.tone)}>{st.label}</span>}
+                    </div>
+                    {live && <Progress value={pct} className="mt-3 h-1.5" />}
+                    <div className="mt-2 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+                      <MapPin className="size-3.5" /> {r.patientName} · {r.distanceKm != null ? `${r.distanceKm} km away` : r.address}
+                      {r.customerLocation && <a href={mapsLink(shop, r.customerLocation)} target="_blank" rel="noreferrer" className="flex items-center gap-1 font-semibold text-primary hover:underline"><Route className="size-3.5" />Route</a>}
+                    </div>
+                    <div className="mt-3 divide-y rounded-xl border bg-card">
+                      {r.items.map((it) => (
+                        <div key={it.medicineId} className="flex items-center gap-3 p-2.5">
+                          {it.imageUrl ? <img src={it.imageUrl} alt="" className="size-11 rounded-lg bg-muted object-contain" /> : <span className="flex size-11 items-center justify-center rounded-lg bg-muted"><Pill className="size-4" /></span>}
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate font-semibold">{it.name} {it.strength}</div>
+                            <div className={cn("text-xs font-semibold", inv[it.catalogId] ? "text-primary" : "text-destructive")}>
+                              {it.catalogId ? (inv[it.catalogId] ? `${inv[it.catalogId]} in stock` : "Out of stock") : "Not in catalogue"} · qty {it.quantity}
+                            </div>
+                          </div>
+                          {it.price != null && <b>₹{it.price * it.quantity}</b>}
+                        </div>
+                      ))}
+                      {r.total > 0 && <div className="flex justify-between bg-muted/50 p-2.5 text-sm"><span className="text-muted-foreground">Bill · cash on delivery</span><b>₹{r.total}</b></div>}
+                    </div>
+                    {live && (
+                      <div className="mt-3 space-y-2">
+                        <Button className="h-11 w-full rounded-xl text-base font-bold" disabled={busy === r.requestId} onClick={() => respond(r, true, true)}>
+                          <Check className="size-4" /> Accept order
+                        </Button>
+                        <div className="grid grid-cols-2 gap-2">
+                          <Button variant="outline" className="rounded-xl" disabled={busy === r.requestId} onClick={() => respond(r, false, true)}><X className="size-4" /> Out of stock</Button>
+                          <Button variant="outline" className="rounded-xl" disabled={busy === r.requestId} onClick={() => respond(r, true, false)}><Truck className="size-4" /> Can't deliver</Button>
+                        </div>
                       </div>
-                    </div>
-                    {it.price != null && <b>₹{it.price * it.quantity}</b>}
+                    )}
                   </div>
-                ))}
-                {r.total > 0 && <div className="ototal"><span>Bill total · Cash on delivery</span><b>₹{r.total}</b></div>}
-                {live && (
-                  <div className="oactions">
-                    <button className="accept" disabled={busy === r.requestId} onClick={() => respond(r, true, true)}>Accept order</button>
-                    <div className="decline">
-                      <button disabled={busy === r.requestId} onClick={() => respond(r, false, true)}>Out of stock</button>
-                      <button disabled={busy === r.requestId} onClick={() => respond(r, true, false)}>Can't deliver</button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
+                );
+              })}
+            </CardContent>
+          </Card>
         </aside>
       </div>
     </div>
+  );
+}
+
+function Stat({ icon: Icon, label, value, tone }) {
+  return (
+    <Card className="flex-row items-center gap-3 rounded-2xl px-4 py-3">
+      <span className="flex size-10 items-center justify-center rounded-xl bg-muted"><Icon className="size-5 text-muted-foreground" /></span>
+      <div>
+        <div className={cn("text-xl font-bold", tone)}>{value}</div>
+        <div className="text-xs text-muted-foreground">{label}</div>
+      </div>
+    </Card>
   );
 }

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { api } from "@/lib/api";
 import ShopApp from "@/components/ShopApp";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 export default function StorePage() {
   const { shopId } = useParams();
@@ -15,7 +16,7 @@ export default function StorePage() {
     api("/api/catalog").then(setCatalog).catch(() => {});
   }, [shopId]);
 
-  if (error) return <div className="serr page">{error}</div>;
-  if (!shop) return <div className="sloading">Loading store…</div>;
+  if (error) return <div className="p-10"><Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert></div>;
+  if (!shop) return <div className="flex min-h-screen items-center justify-center"><span className="size-6 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>;
   return <ShopApp initialShop={shop} catalog={catalog} />;
 }
