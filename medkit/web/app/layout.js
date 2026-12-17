@@ -6,6 +6,7 @@ import Nav from "@/components/Nav";
 export const metadata = {
   title: "medKit: medicines from home, this winter",
   description: "Voice assistant that remembers prescriptions and orders medicines for elderly people.",
+  icons: { icon: "/logo.svg" },
 };
 
 export default function RootLayout({ children }) {
@@ -14,7 +15,7 @@ export default function RootLayout({ children }) {
       <body>
         <AuthProvider>
           <header className="topbar">
-            <Link href="/" className="brand">🩺 medKit</Link>
+            <Link href="/" className="brand"><img src="/logo.svg" alt="" /><span>med<b>Kit</b></span></Link>
             <Nav />
           </header>
           <main>{children}</main>

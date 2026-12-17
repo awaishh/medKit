@@ -6,6 +6,10 @@ import Link from "next/link";
 import { getSocket, joinRoom } from "@/lib/socket";
 import { listenOnce, speak, stopSpeaking, speechSupported } from "@/lib/voice";
 import MedicineCard from "@/components/MedicineCard";
+import dynamic from "next/dynamic";
+import { riderPosition } from "@/lib/rider";
+
+const MapView = dynamic(() => import("@/components/MapView"), { ssr: false, loading: () => <div className="maploading">Loading map…</div> });
 
 const STATUS_TEXT = {
   idle: "Tap to speak",
@@ -47,6 +51,7 @@ export default function PatientPage() {
   const [voiceOn, setVoiceOn] = useState(true);
   const [error, setError] = useState("");
   const [canListen, setCanListen] = useState(true);
+  const [now, setNow] = useState(Date.now());
   const [loc, setLoc] = useState(null); // { location, nearestShops }
   const [locMsg, setLocMsg] = useState("Finding your location…");
   const sessionRef = useRef("");
@@ -103,6 +108,9 @@ export default function PatientPage() {
           status: u.status,
           shopName: u.status === "CONFIRMED" ? u.shopName : base.shopName,
           riderName: u.riderName ?? base.riderName,
+          shopLocation: u.shopLocation ?? base.shopLocation,
+          homeLocation: u.homeLocation ?? base.homeLocation,
+          statusAt: u.at,
           etaMins: u.etaMins ?? base.etaMins,
           timeoutSec: u.timeoutSec ?? base.timeoutSec,
           steps: [...base.steps, u],
@@ -117,6 +125,14 @@ export default function PatientPage() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); // newer browsers return a Promise here
   }, [messages]);
+
+  // tick only while a delivery is moving, to animate the rider on the map
+  const moving = order && ["ASSIGNED", "ON_THE_WAY"].includes(order.status);
+  useEffect(() => {
+    if (!moving) return;
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, [moving]);
 
   async function send(text) {
     text = text.trim();
@@ -178,8 +194,8 @@ export default function PatientPage() {
     <div className="patient">
       <section className="hello">
         <div>
-          <h1>{greeting()}{firstName ? `, ${firstName} ji` : ""} ☀️</h1>
-          <p className="sub">It's cold outside. Stay warm, and I'll get your medicines home. ❄️</p>
+          <h1>{greeting()}{firstName ? `, ${firstName}` : ""}</h1>
+          <p className="sub">Ask about your medicines or order a refill. We'll deliver it to your door.</p>
           <div className="locbar">
             📍{" "}
             {loc
@@ -259,6 +275,15 @@ export default function PatientPage() {
                 </div>
               )}
               {order.shopName && <div className="eta-sub">From {order.shopName}{order.riderName ? ` · rider ${order.riderName}` : ""}</div>}
+              {order.shopLocation && order.homeLocation && (
+                <div className="trackmap">
+                  <MapView
+                    pickup={{ ...order.shopLocation, label: order.shopName }}
+                    drop={{ ...order.homeLocation, label: "Home" }}
+                    rider={riderPosition({ pickup: order.shopLocation, drop: order.homeLocation, status: order.status, updatedAt: order.statusAt }, now)}
+                  />
+                </div>
+              )}
               {order.status === "ON_THE_WAY" && order.etaMins && <div className="eta">Arriving in ~{order.etaMins} min</div>}
               <ol className="steps">
                 {order.steps.map((s, i) => (
