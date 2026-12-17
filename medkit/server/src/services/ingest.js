@@ -36,14 +36,34 @@ const str = (v) => (v === null || v === undefined || v === "" || v === "null" ? 
 
 // Everyday words elderly patients use for common conditions (helps RAG match "sugar tablet" etc.)
 const LAY_TERMS = [
-  [/diabet|sugar|glucose|metformin/i, "sugar, blood sugar, diabetes, madhumeh"],
-  [/pressure|hypertens|\bbp\b|amlodipine|telmisartan|losartan/i, "BP, high blood pressure, heart, hypertension"],
+  [/diabet|sugar|glucose|metformin|glycomet|glimepiride/i, "sugar, blood sugar, diabetes, madhumeh"],
+  [/pressure|hypertens|\bbp\b|amlodipine|telmisartan|telma|losartan|losar/i, "BP, high blood pressure, heart, hypertension"],
   [/thyroid|levothyrox|thyronorm|eltroxin/i, "thyroid, thyroid tablet, hypothyroidism"],
-  [/calcium|vitamin d|bone|shelcal/i, "calcium, vitamin D supplement"],
-  [/cholesterol|statin/i, "cholesterol, heart, lipid"],
-  [/pain|paracetamol|ibuprofen/i, "pain, fever, body ache"],
-  [/acid|gastric|pantoprazole|omeprazole/i, "acidity, gas, stomach"],
+  [/calcium|shelcal/i, "calcium, calcium tablet, vitamin D"],
+  [/cholesterol|statin|atorva/i, "cholesterol, heart, lipid"],
+  [/fever|paracetamol|dolo|crocin|calpol/i, "fever, temperature, headache, body ache, paracetamol"],
+  [/acid|gastric|pantoprazole|\bpan\b|omeprazole|omez|digene/i, "acidity, gas, stomach, heartburn, acidity tablet"],
+  [/allerg|cetirizine|okacet|fexofenadine|allegra|montelukast|montair|levocetirizine/i, "allergy, sneezing, runny nose, cold, allergy tablet"],
+  [/cough|ascoril|benadryl|ambroxol/i, "cough, cough syrup, chest congestion"],
+  [/antibiotic|infection|azithr|amoxicillin|augmentin/i, "antibiotic, infection, throat infection"],
+  [/vitamin|limcee|becosules|neurobion|b-complex|multivitamin/i, "vitamin, vitamin tablet, supplement"],
+  [/nasal|otrivin|xylometazoline/i, "nasal drops, nose drops, blocked nose"],
+  [/gel|volini|diclofenac|ointment/i, "pain relief gel, muscle pain, sprain, apply on skin"],
 ];
+
+// "1-0-1" style codes -> words, so answers are clear even if the model didn't expand them
+const SLOT = ["morning", "afternoon", "night"];
+export function expandFrequency(freq) {
+  if (!freq) return freq;
+  const m = String(freq).match(/^\s*(\d)\s*-\s*(\d)\s*-\s*(\d)\s*(.*)$/);
+  if (!m) return freq;
+  const doses = [m[1], m[2], m[3]].map(Number);
+  const times = doses.map((d, i) => (d ? SLOT[i] : null)).filter(Boolean);
+  const count = times.length;
+  const word = count === 1 ? "once daily" : count === 2 ? "twice daily" : count === 3 ? "three times daily" : "as directed";
+  const rest = m[4]?.trim();
+  return `${word}${count ? ` (${times.join(", ")})` : ""}${rest ? `, ${rest}` : ""}`;
+}
 
 export function buildSearchText(m) {
   const about = `${m.name} ${m.genericName || ""} ${m.conditionHint || ""}`;
@@ -89,7 +109,7 @@ export async function ingestPrescription({ userId, buffer, mimeType }) {
       strength: str(raw.strength),
       form: str(raw.form),
       dosage: str(raw.dosage),
-      frequency: str(raw.frequency),
+      frequency: expandFrequency(str(raw.frequency)),
       instructions: str(raw.instructions),
       durationDays: Number.isFinite(Number(raw.durationDays)) ? Number(raw.durationDays) : undefined,
       confidence: str(raw.confidence) || "medium",

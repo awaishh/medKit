@@ -105,13 +105,14 @@ async function runCascade(order) {
     if (r.outcome === "ACCEPTED") {
       Object.assign(order, {
         status: "CONFIRMED", confirmedShopId: shop.shopId, confirmedShopName: shop.name, shopAddress: shop.address,
+        shopLocation: shop.lat ? { lat: shop.lat, lng: shop.lng } : undefined,
         items: r.items?.length ? r.items : order.items, total: r.total || undefined,
       });
       delete order.currentShopId;
       await saveOrder(order);
       call(`${config.medshopUrl}/api/requests/${order.orderId}__${shop.shopId}/confirm`).catch(() => {});
       const bill = order.total ? ` The bill is ${order.total} rupees, to pay on delivery.` : "";
-      say(order, "CONFIRMED", `Good news! ${shop.name} has your medicine.${bill} I am booking a delivery now.`, { shopId: shop.shopId, shopName: shop.name, items: order.items, total: order.total });
+      say(order, "CONFIRMED", `Good news! ${shop.name} has your medicine.${bill} I am booking a delivery now.`, { shopId: shop.shopId, shopName: shop.name, items: order.items, total: order.total, shopLocation: order.shopLocation, homeLocation: order.location });
       await bookDelivery(order, shop);
       return;
     }
@@ -203,7 +204,7 @@ export async function handleDeliveryUpdate(d) {
   order.status = d.status === "DELIVERED" ? "DELIVERED" : ["PICKED_UP", "ON_THE_WAY"].includes(d.status) ? "OUT_FOR_DELIVERY" : order.status;
   await saveOrder(order);
   const msg = DELIVERY_MSG[d.status];
-  if (msg) say(order, d.status, msg({ ...d, shopName: d.shopName || order.confirmedShopName }), { riderName: d.riderName, etaMins: d.etaMins, shopName: order.confirmedShopName });
+  if (msg) say(order, d.status, msg({ ...d, shopName: d.shopName || order.confirmedShopName }), { riderName: d.riderName, etaMins: d.etaMins, shopName: order.confirmedShopName, shopLocation: order.shopLocation, homeLocation: order.location });
   return { ok: true };
 }
 

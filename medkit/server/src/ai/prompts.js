@@ -12,7 +12,7 @@ const SCHEMA = `{
       "strength": "e.g. 50 mcg, or null",
       "form": "tablet | capsule | syrup | injection | other",
       "dosage": "e.g. 1 tablet, or null",
-      "frequency": "expand codes: 1-0-0 = once daily in the morning, 1-0-1 = twice daily (morning and night), 0-0-1 = once daily at night, 0-1-0 = once daily in the afternoon",
+      "frequency": "the dose timing code exactly as written, e.g. 1-0-1 or 0-0-1; if there is no code, short words like twice daily",
       "instructions": "e.g. before breakfast, or null",
       "durationDays": 30,
       "confidence": "high | medium | low"

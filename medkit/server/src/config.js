@@ -21,7 +21,7 @@ export const config = {
 
   ollamaUrl: e.OLLAMA_URL || "http://localhost:11434",
   ollamaChatModel: e.OLLAMA_CHAT_MODEL || "qwen3:4b-instruct",
-  ollamaVisionModel: e.OLLAMA_VISION_MODEL || "qwen3-vl:4b",
+  ollamaVisionModel: e.OLLAMA_VISION_MODEL || "qwen3-vl:4b-instruct",
   ollamaEmbedModel: e.OLLAMA_EMBED_MODEL || "nomic-embed-text",
 
   pollyVoice: e.POLLY_VOICE_ID || "Kajal",
