@@ -7,7 +7,7 @@ import { requireAuth, verifyToken } from "./auth.js";
 import { ingestPrescription, listPrescriptions, getFile } from "./services/ingest.js";
 import { findMedicine } from "./services/rag.js";
 import { speak } from "./services/tts.js";
-import { getOrder, latestOrder, createOrder, resolveItems, handleShopResponse, handleDeliveryUpdate, DEMO_LOCATION, distanceKm } from "./services/orders.js";
+import { getOrder, latestOrder, createOrder, resolveItems, handleShopResponse, handleDeliveryUpdate, handleRiderLocation, DEMO_LOCATION, distanceKm } from "./services/orders.js";
 import { signUp, logIn, getMe, updateProfile, resetShareId, publicCard, addSymptom, listSymptoms, deleteSymptom } from "./services/accounts.js";
 import { chat, resetSession } from "./agent/agent.js";
 import { analyzeSymptom } from "./services/symptomAI.js";
@@ -53,6 +53,7 @@ export function createApp() {
   // ---- Partner webhooks (medShop, medBook): server-to-server ----
   app.post("/api/webhooks/shop-response", (req, res) => res.json(handleShopResponse(req.body || {})));
   app.post("/api/webhooks/delivery", async (req, res) => res.json(await handleDeliveryUpdate(req.body || {})));
+  app.post("/api/webhooks/rider-location", async (req, res) => res.json(await handleRiderLocation(req.body || {})));
 
   // ---- Prescription images: <img> tags can't send headers, so the token comes in the URL ----
   app.get("/api/file", async (req, res) => {

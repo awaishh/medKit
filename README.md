@@ -74,8 +74,10 @@ For every user message, the most relevant medicines are retrieved (cosine simila
 **Delivery captain app (medBook)**
 - Mobile-first app in a phone frame, with email + one-time code login
 - On/off duty toggle; new orders are offered to on-duty captains with a 30-second countdown, and a declined or expired offer moves to the next captain
-- Offer card with payout, pickup pharmacy and drop-off; then "head to pharmacy" and "deliver to customer" screens on a Leaflet map
-- Delivery summary with trip earnings, plus a daily earnings view
+- Offer card with payout, pickup and drop-off, a countdown ring, an alert sound and swipe-to-accept
+- Turn-by-turn navigation on real roads (OpenStreetMap routing via OSRM): the scooter moves along the route with a live ETA, and its position is streamed to the patient's map in medKit
+- Item checklist at the pharmacy, and a 4-digit delivery PIN (shown to the patient in medKit) to complete the drop-off
+- Bottom tabs for order history, earnings (today and the last 7 days) and profile
 
 ## Tech stack
 
@@ -153,7 +155,7 @@ Demo accounts:
 2. In the patient app, say or type "I need my thyroid medicine". The assistant cites the latest prescription and asks for confirmation. Reply "yes".
 3. Pharmacy 1 (nearest) receives the request. Decline it, or let it time out.
 4. Pharmacy 2 receives the request. Accept it.
-5. In the captain app, log in and tap **Go On Duty** (before or after the order). Accept the offer, then tap **Picked up** and **Mark as Delivered**.
+5. In the captain app, log in and swipe **Go on duty** (before or after the order). Swipe to accept the offer and follow the route to the pharmacy (**Skip** fast-forwards the ride). Tick the items, swipe to confirm pickup, ride to the customer and enter the delivery PIN shown in the patient app.
 6. The patient app shows and speaks each step until delivery is complete.
 
 The demo pharmacies are located in South Delhi. If you are elsewhere, choose **Use home** in the patient app to use the demo address. For shorter demos, set `SHOP_TIMEOUT_SECONDS=15`.

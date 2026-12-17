@@ -191,7 +191,7 @@ async function bookDelivery(order, shop) {
 const DELIVERY_MSG = {
   OFFERED: (d) => `${d.shopName} is packing your medicine. A delivery partner nearby is being asked.`,
   WAITING_RIDER: (d) => `${d.shopName} is packing your medicine. I am finding a delivery partner.`,
-  ASSIGNED: (d) => `${d.riderName} from medBook will pick up your medicine from ${d.shopName}.`,
+  ASSIGNED: (d) => `${d.riderName} from medBook will pick up your medicine from ${d.shopName}.${d.pin ? ` Your delivery PIN is ${String(d.pin).split("").join(" ")}. Tell it to the rider at the door.` : ""}`,
   PICKED_UP: (d) => `${d.riderName} has picked up your medicine.`,
   ON_THE_WAY: (d) => `${d.riderName} is on the way. Arriving in about ${d.etaMins} minutes.`,
   DELIVERED: () => "Your medicine has been delivered. Please check the strip at the door. Stay warm!",
@@ -201,11 +201,28 @@ const DELIVERY_MSG = {
 export async function handleDeliveryUpdate(d) {
   const order = await getItem(table("orders"), { orderId: d.orderId });
   if (!order) return { ok: false, reason: "order not found" };
-  order.delivery = { ...(order.delivery || {}), jobId: d.jobId, status: d.status, riderName: d.riderName, riderVehicle: d.riderVehicle, etaMins: d.etaMins };
+  order.delivery = { ...(order.delivery || {}), jobId: d.jobId, status: d.status, riderName: d.riderName, riderVehicle: d.riderVehicle, etaMins: d.etaMins, pin: d.pin ?? order.delivery?.pin };
   order.status = d.status === "DELIVERED" ? "DELIVERED" : ["PICKED_UP", "ON_THE_WAY"].includes(d.status) ? "OUT_FOR_DELIVERY" : order.status;
   await saveOrder(order);
   const msg = DELIVERY_MSG[d.status];
-  if (msg) say(order, d.status, msg({ ...d, shopName: d.shopName || order.confirmedShopName }), { riderName: d.riderName, etaMins: d.etaMins, shopName: order.confirmedShopName, shopLocation: order.shopLocation, homeLocation: order.location });
+  if (msg) say(order, d.status, msg({ ...d, shopName: d.shopName || order.confirmedShopName }), { riderName: d.riderName, etaMins: d.etaMins, pin: order.delivery.pin, shopName: order.confirmedShopName, shopLocation: order.shopLocation, homeLocation: order.location });
+  return { ok: true };
+}
+
+/** Webhook from medBook with the rider's live position (about once a second). */
+const orderOwner = new Map(); // orderId -> userId, so we don't read the DB every second
+export async function handleRiderLocation(d) {
+  if (!d.orderId || typeof d.lat !== "number") return { ok: false };
+  let userId = orderOwner.get(d.orderId);
+  if (!userId) {
+    const order = await getItem(table("orders"), { orderId: d.orderId });
+    if (!order) return { ok: false, reason: "order not found" };
+    userId = order.userId;
+    orderOwner.set(d.orderId, userId);
+  }
+  getIO().to(userRoom(userId)).emit("order:rider", {
+    orderId: d.orderId, lat: d.lat, lng: d.lng, heading: d.heading, etaMins: d.etaMins, remainingKm: d.remainingKm, leg: d.leg,
+  });
   return { ok: true };
 }
 

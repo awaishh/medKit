@@ -61,12 +61,30 @@ export default function OrderCard({ order, now }) {
         </div>
       )}
 
+      {order.pin && ["ASSIGNED", "PICKED_UP", "ON_THE_WAY"].includes(order.status) && (
+        <div className="flex items-center justify-between border-t border-white/[0.06] px-4 py-3" data-testid="delivery-pin">
+          <div>
+            <div className="text-sm text-white">Delivery PIN</div>
+            <div className="text-xs text-white/45">Tell this to the rider at your door</div>
+          </div>
+          <div className="flex gap-1.5">
+            {String(order.pin).split("").map((d, i) => <span key={i} className="flex size-9 items-center justify-center rounded-md bg-coral/15 font-mono text-lg font-semibold text-coral">{d}</span>)}
+          </div>
+        </div>
+      )}
+      {order.live && order.status !== "DELIVERED" && (
+        <div className="border-t border-white/[0.06] px-4 py-2 text-xs text-white/55">
+          <span className="mr-1.5 inline-block size-1.5 animate-pulse rounded-full bg-success align-middle" />
+          Live: {order.live.leg === "pickup" ? "rider heading to the pharmacy" : "rider coming to you"} · {order.live.remainingKm} km · about {order.live.etaMins} min
+        </div>
+      )}
+
       {order.shopLocation && order.homeLocation && (
         <div className="map-dark h-52 border-t border-white/[0.06]">
           <MapView
             pickup={{ ...order.shopLocation, label: order.shopName }}
             drop={{ ...order.homeLocation, label: "Home" }}
-            rider={riderPosition({ pickup: order.shopLocation, drop: order.homeLocation, status: order.status, updatedAt: order.statusAt }, now)}
+            rider={order.live ? { lat: order.live.lat, lng: order.live.lng } : riderPosition({ pickup: order.shopLocation, drop: order.homeLocation, status: order.status, updatedAt: order.statusAt }, now)}
           />
         </div>
       )}

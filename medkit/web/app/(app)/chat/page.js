@@ -103,14 +103,21 @@ function Chat() {
             homeLocation: u.homeLocation ?? base.homeLocation,
             statusAt: u.at,
             etaMins: u.etaMins ?? base.etaMins,
+            pin: u.pin ?? base.pin,
+            live: u.status === "DELIVERED" ? null : base.live,
             steps: [...base.steps, u],
           },
         };
       });
       if (voiceRef.current && u.status !== "WAITING_SHOP") speak(u.message, langRef.current);
     };
+    // the rider's live GPS position from medBook
+    const onRider = (p) => setOrders((all) => (all[p.orderId] && all[p.orderId].status !== "DELIVERED"
+      ? { ...all, [p.orderId]: { ...all[p.orderId], live: p, etaMins: p.leg === "drop" ? p.etaMins : all[p.orderId].etaMins } }
+      : all));
     s.on("order:update", onUpdate);
-    return () => s.off("order:update", onUpdate);
+    s.on("order:rider", onRider);
+    return () => { s.off("order:update", onUpdate); s.off("order:rider", onRider); };
   }, [user.userId]);
 
   useEffect(() => {
