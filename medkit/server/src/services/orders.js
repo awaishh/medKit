@@ -60,6 +60,7 @@ export async function createOrder(userId, items) {
     orderId: `ord_${uuid().slice(0, 8)}`,
     userId,
     patientName: user.name,
+    patientPhone: user.phone,
     // delivering to where the patient is now: use that street address when we have one
     address: user.location?.source === "browser" && user.location.address ? user.location.address : user.address,
     location: user.location?.lat ? user.location : DEMO_LOCATION,
@@ -146,6 +147,7 @@ function askShop(shop, order) {
       orderId: order.orderId,
       shopId: shop.shopId,
       patientName: order.patientName,
+      patientPhone: order.patientPhone,
       address: order.address,
       customerLocation: { lat: order.location.lat, lng: order.location.lng },
       distanceKm: shop.distanceKm,

@@ -1,4 +1,5 @@
 // Creates medShop's DynamoDB tables and seeds 3 pharmacies at fixed locations (South Delhi).
+import crypto from "crypto";
 import { CreateTableCommand, waitUntilTableExists } from "@aws-sdk/client-dynamodb";
 import { ddbRaw, put, scan, del, T } from "./db.js";
 import { CATALOG } from "./catalog.js";
@@ -41,7 +42,12 @@ const shops = [
     inventory: stock(["refresh-tears"]),
   },
 ];
+// owner logins (no sign-up: accounts are made here). Password for both: 123456
+const OWNERS = { shop_1: "citycare@gmail.com", shop_2: "apollo@gmail.com" };
+const hashPassword = (pw) => { const salt = crypto.randomBytes(16).toString("hex"); return `${salt}:${crypto.scryptSync(pw, salt, 64).toString("hex")}`; };
 for (const s of shops) {
+  s.ownerEmail = OWNERS[s.shopId];
+  s.passwordHash = hashPassword("123456");
   await put(T.shops, s);
   console.log("✅ shop", s.priority, s.name, `(${Object.keys(s.inventory).length} medicines)`);
 }

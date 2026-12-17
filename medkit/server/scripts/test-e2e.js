@@ -47,14 +47,26 @@ console.log("order:", order.orderId);
 // Shops are asked nearest-first, so answer whichever shop currently has the request.
 // shop 1 (nearest) is out of stock, shop 2 accepts
 const answers = [{ inStock: false, canDeliver: true }, { inStock: true, canDeliver: true }];
-const shopIds = (await call(`${SHOP}/api/shops`)).map((s) => s.shopId);
+// pharmacy owners sign in (demo accounts from medShop setup)
+const ownerToken = {};
+for (const email of ["citycare@gmail.com", "apollo@gmail.com"]) {
+  const r = await call(`${SHOP}/api/auth/login`, { email, password: "123456" });
+  ownerToken[r.shop.shopId] = r.token;
+}
+const asOwner = async (shopId, path, body) => {
+  const r = await fetch(`${SHOP}${path}`, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json", Authorization: `Bearer ${ownerToken[shopId]}` }, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json();
+  if (!r.ok) throw new Error(`${path} -> ${r.status} ${d.error || ""}`);
+  return d;
+};
+const shopIds = Object.keys(ownerToken);
 const asked = new Set();
 for (const answer of answers) {
   let pending;
   for (let i = 0; i < 40 && !pending; i++) {    // wait until a new shop received the request
     for (const shopId of shopIds) {
       if (asked.has(shopId)) continue;
-      const reqs = await call(`${SHOP}/api/shops/${shopId}/requests`);
+      const reqs = await asOwner(shopId, "/api/owner/requests");
       pending = reqs.find((r) => r.orderId === order.orderId && r.state === "PENDING");
       if (pending) break;
     }
@@ -62,7 +74,7 @@ for (const answer of answers) {
   }
   if (!pending) throw new Error("no shop received the request");
   asked.add(pending.shopId);
-  const r = await call(`${SHOP}/api/requests/${pending.requestId}/respond`, answer);
+  const r = await asOwner(pending.shopId, `/api/owner/requests/${pending.requestId}/answer`, { action: answer.inStock ? "available" : "unavailable" });
   const pics = r.items.filter((it) => it.imageUrl).length;
   console.log(`  🏪 ${pending.shopId} (${pending.distanceKm} km) answered ${JSON.stringify(answer)} -> ${r.state} | total ₹${r.total}, ${pics} image(s)`);
 }
