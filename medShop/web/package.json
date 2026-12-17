@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "next dev -p 3001",
     "build": "next build",
-    "start": "next start -p 3001"
+    "start": "next start -p 3001",
+    "images": "node scripts/make-images.mjs"
   },
   "dependencies": {
     "next": "^16.5.3",
