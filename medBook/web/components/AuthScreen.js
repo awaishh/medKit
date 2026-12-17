@@ -133,7 +133,7 @@ export default function AuthScreen({ onLoggedIn }) {
             <p className="mt-1 text-sm text-[#55534c]">Sent to <span className="font-semibold text-[#141414]">{email}</span></p>
             <div className="mt-6 flex justify-between gap-3">
               {otp.map((d, i) => (
-                <input key={i} ref={(el) => (boxes.current[i] = el)} value={d} inputMode="numeric" maxLength={1}
+                <input key={i} ref={(el) => (boxes.current[i] = el)} value={d} inputMode="numeric" maxLength={1} autoFocus={i === 0} aria-label={`Code digit ${i + 1}`}
                   onChange={(e) => setDigit(i, e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Backspace" && !otp[i] && i > 0) boxes.current[i - 1]?.focus(); }}
                   className="h-16 w-full rounded-2xl border-2 border-[#e4e4e0] bg-[#f7f7f5] text-center text-2xl font-bold outline-none focus:border-[#141414] focus:bg-white" />
