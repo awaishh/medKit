@@ -1,0 +1,18 @@
+{
+  "name": "medkit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "medKit: voice assistant that remembers prescriptions and orders medicines, with medShop (pharmacies) and medBook (delivery)",
+  "scripts": {
+    "install:all": "npm install && npm --prefix medkit/server install && npm --prefix medkit/web install && npm --prefix medShop/server install && npm --prefix medShop/web install && npm --prefix medBook/server install && npm --prefix medBook/web install",
+    "setup": "npm --prefix medkit/server run db:create && npm --prefix medkit/server run db:seed && npm --prefix medShop/server run setup && npm --prefix medBook/server run setup",
+    "dev": "concurrently -k -n kit-api,kit-web,shop-api,shop-web,book-api,book-web -c blue,cyan,green,greenBright,yellow,yellowBright \"npm --prefix medkit/server run dev\" \"npm --prefix medkit/web run dev\" \"npm --prefix medShop/server run dev\" \"npm --prefix medShop/web run dev\" \"npm --prefix medBook/server run dev\" \"npm --prefix medBook/web run dev\"",
+    "check": "npm --prefix medkit/server run check",
+    "demo:reset": "npm --prefix medkit/server run demo:reset -- --ingest",
+    "chat": "npm --prefix medkit/server run chat",
+    "test:e2e": "npm --prefix medkit/server run test:e2e"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}
