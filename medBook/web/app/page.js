@@ -88,7 +88,22 @@ export default function Dispatch() {
                 <div className="arrow">→</div>
                 <div><span className="tag">DROP</span> 👵 <b>{j.drop?.name}</b><div className="muted">{j.drop?.address}</div></div>
               </div>
-              <div className="items">{j.items.map((it) => `💊 ${it.name} ${it.strength ?? ""} × ${it.quantity}`).join("   ")}</div>
+              <div className="trip">
+                {j.distanceKm != null && <span>📏 {j.distanceKm} km</span>}
+                {j.pickup?.lat && j.drop?.lat && (
+                  <a target="_blank" rel="noreferrer"
+                     href={`https://www.google.com/maps/dir/?api=1&origin=${j.pickup.lat},${j.pickup.lng}&destination=${j.drop.lat},${j.drop.lng}&travelmode=two-wheeler`}>
+                    🗺️ Open route in Maps
+                  </a>
+                )}
+              </div>
+              <div className="items">
+                {j.items.map((it) => (
+                  <span key={it.medicineId} className="pkg">
+                    {it.imageUrl ? <img src={it.imageUrl} alt={it.name} /> : "💊"} {it.name} {it.strength ?? ""} × {it.quantity}
+                  </span>
+                ))}
+              </div>
               {j.riderName && <div className="who">Rider: <b>{j.riderName}</b> {j.etaMins ? `· ETA ~${j.etaMins} min` : ""}</div>}
               <ol className="progress">
                 {STEPS.map((s, i) => <li key={s} className={i <= stepIdx ? "done" : ""}>{STEP_LABEL[s]}</li>)}

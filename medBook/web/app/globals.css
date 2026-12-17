@@ -39,7 +39,11 @@ button:disabled { opacity: 0.5; cursor: wait; }
 .route { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; background: #fff9f3; border-radius: 12px; padding: 12px; }
 .arrow { font-size: 1.6rem; color: var(--brand); }
 .tag { font-size: 0.7rem; font-weight: 800; background: var(--brand); color: white; padding: 2px 6px; border-radius: 6px; margin-right: 4px; }
-.items { margin: 12px 0 6px; font-weight: 700; }
+.items { margin: 12px 0 6px; font-weight: 700; display: flex; flex-wrap: wrap; gap: 10px; }
+.pkg { display: inline-flex; align-items: center; gap: 8px; background: #fff9f3; border: 1px solid var(--line); border-radius: 10px; padding: 4px 10px 4px 4px; }
+.pkg img { width: 44px; height: 40px; object-fit: contain; background: #f6f8fa; border-radius: 6px; }
+.trip { display: flex; gap: 16px; margin-top: 10px; font-weight: 700; }
+.trip a { color: var(--brand); }
 .who { margin-bottom: 8px; }
 .progress { display: flex; list-style: none; padding: 0; margin: 10px 0 14px; gap: 6px; }
 .progress li { flex: 1; text-align: center; padding: 8px 4px; border-radius: 8px; background: #f4ece6; color: var(--muted); font-size: 0.85rem; font-weight: 700; }

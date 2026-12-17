@@ -17,6 +17,16 @@ const io = new Server(server, { cors: { origin: config.webOrigin } });
 
 const NEXT = { ASSIGNED: "PICKED_UP", PICKED_UP: "ON_THE_WAY", ON_THE_WAY: "DELIVERED" };
 
+function distanceKm(a, b) {
+  if (!a?.lat || !b?.lat) return null;
+  const R = 6371, rad = (d) => (d * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(h)) * 10) / 10;
+}
+// City scooter: ~4 min per km in winter traffic, plus pickup time.
+const rideMins = (km) => Math.min(120, Math.round(4 + (km ?? 3) * 4));
+
 async function notifyMedKit(job) {
   if (!job.callbackUrl) return;
   try {
@@ -51,7 +61,7 @@ async function assignRider(job) {
   io.emit("rider:update", free);
   Object.assign(job, {
     status: "ASSIGNED", riderId: free.riderId, riderName: free.name, riderVehicle: free.vehicle,
-    etaMins: 20 + Math.floor(Math.random() * 15),
+    etaMins: 10 + rideMins(job.distanceKm), // reach the shop + pack + ride
   });
   job.history.push({ status: "ASSIGNED", at: new Date().toISOString() });
   return true;
@@ -72,6 +82,7 @@ app.post("/api/jobs", async (q, res) => {
     pickup: b.pickup,
     drop: b.drop,
     items: b.items || [],
+    distanceKm: b.distanceKm ?? distanceKm(b.pickup, b.drop),
     callbackUrl: b.callbackUrl,
     status: "NEW",
     history: [{ status: "NEW", at: new Date().toISOString() }],
@@ -95,7 +106,8 @@ app.post("/api/jobs/:jobId/advance", async (q, res) => {
     const next = NEXT[job.status];
     if (!next) return res.status(409).json({ error: `Job is already ${job.status}` });
     job.status = next;
-    if (next === "ON_THE_WAY") job.etaMins = Math.max(8, Math.round((job.etaMins || 25) * 0.6));
+    if (next === "PICKED_UP") job.etaMins = rideMins(job.distanceKm) + 2;
+    if (next === "ON_THE_WAY") job.etaMins = rideMins(job.distanceKm);
     job.history.push({ status: next, at: new Date().toISOString() });
     if (next === "DELIVERED") {
       const rider = await get(T.riders, { riderId: job.riderId });
