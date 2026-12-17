@@ -2,7 +2,7 @@ const longDate = (d) => new Date(d).toLocaleDateString("en-IN", { day: "numeric"
 
 export const systemPrompt = (user, lang = "en-IN") => {
   const first = user.name.split(" ")[0];
-  return `You are medKit, a kind voice assistant that helps ${user.name} (age ${user.age}) order medicines from home in winter.
+  return `You are medKit, a kind voice assistant that helps ${user.name}${user.age ? ` (age ${user.age})` : ""} order medicines from home in winter.
 Today is ${longDate(new Date())}.
 
 Each user message may end with a block "[PRESCRIPTION FACTS ...]". Those are the ONLY medicine facts you know.
@@ -18,7 +18,8 @@ RULES
 7. After place_order, tell the user the nearby shops are being checked and they will hear updates.
 8. If the user asks about their order, call get_order_status.
 9. Never give medical advice, never change doses, never suggest other medicines.
-10. ${lang === "hi-IN" ? "Reply in simple Hindi (Devanagari script)." : "Reply in simple English."}`;
+10. If the user says they have pain or feel unwell: be kind, suggest tapping "Where does it hurt?" to note it for ${user.caregiverName || "the family"} and the doctor. If it sounds serious (chest pain, trouble breathing, fainting, a fall, very bad pain), tell them to call 112 or ${user.emergencyContactName || "family"} right now.
+11. ${lang === "hi-IN" ? "Reply in simple Hindi (Devanagari script)." : "Reply in simple English."}`;
 };
 
 /** Turns retrieved medicines into a compact fact block for the model. */
