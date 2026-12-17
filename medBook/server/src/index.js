@@ -22,6 +22,15 @@ const OFFER_SECONDS = Number(process.env.OFFER_SECONDS || 30);
 const DEMO_OTP = "1234"; // no email service in the demo: the OTP is shown on screen
 const SECRET = process.env.MEDBOOK_SECRET || "medbook-dev-secret";
 
+// where each captain waits when idle (South Delhi, near the demo pharmacies)
+const BASES = {
+  rider_1: { lat: 28.5803, lng: 77.2262 },
+  rider_2: { lat: 28.5598, lng: 77.2297 },
+  rider_3: { lat: 28.5716, lng: 77.2512 },
+};
+const DEFAULT_BASE = { lat: 28.5803, lng: 77.2262 };
+const riderSpot = (r) => (r?.lat ? { lat: r.lat, lng: r.lng } : BASES[r?.riderId] || DEFAULT_BASE);
+
 // ---------- helpers ----------
 function distanceKm(a, b) {
   if (!a?.lat || !b?.lat) return null;
@@ -68,6 +77,7 @@ async function notifyMedKit(job) {
       body: JSON.stringify({
         orderId: job.orderId, jobId: job.jobId, status: job.status,
         riderName: job.riderName, riderVehicle: job.riderVehicle, etaMins: job.etaMins, shopName: job.pickup?.shopName,
+        pin: job.pin,
       }),
       signal: AbortSignal.timeout(8000),
     });
@@ -100,8 +110,10 @@ async function offerNext(job) {
     return;
   }
   job.offeredTo = r.riderId;
-  job.offerExpiresAt = Date.now() + OFFER_SECONDS * 1000;
-  job.toPickupKm = 1.2; // demo: the rider starts about a kilometre from the pharmacy
+  job.offeredAt = Date.now();
+  job.offerExpiresAt = job.offeredAt + OFFER_SECONDS * 1000;
+  job.riderStart = riderSpot(r);
+  job.toPickupKm = Math.max(0.3, distanceKm(job.riderStart, job.pickup) || 1.2);
   job.payout = payoutFor(job);
   job.code = job.code || orderCode(job.orderId);
   step(job, "OFFERED");
@@ -128,7 +140,13 @@ async function accept(job, rider) {
   rider.jobId = job.jobId;
   await put(T.riders, rider);
   io.emit("rider:update", rider);
-  Object.assign(job, { riderId: rider.riderId, riderName: rider.name, riderVehicle: rider.vehicle, acceptedAt: new Date().toISOString(), etaMins: 8 + rideMins(job.distanceKm) });
+  Object.assign(job, {
+    riderId: rider.riderId, riderName: rider.name, riderVehicle: rider.vehicle, acceptedAt: new Date().toISOString(),
+    etaMins: rideMins(job.toPickupKm) + 3 + rideMins(job.distanceKm),
+    promisedMins: rideMins(job.toPickupKm) + 3 + rideMins(job.distanceKm) + 10,
+    pin: job.pin || String(crypto.randomInt(1000, 10000)), // customer reads this out at the door
+    riderStart: job.riderStart || riderSpot(rider),
+  });
   delete job.offeredTo;
   step(job, "ASSIGNED");
   await save(job);
@@ -153,6 +171,8 @@ async function deliver(job) {
   if (rider) {
     rider.status = "FREE";
     delete rider.jobId;
+    rider.lat = job.drop.lat;
+    rider.lng = job.drop.lng;
     await put(T.riders, rider);
     io.emit("rider:update", rider);
   }
@@ -189,9 +209,18 @@ app.post("/api/auth/verify", async (q, res) => {
 
 // the logged-in rider
 app.get("/api/me", auth, async (q, res) => {
-  const jobs = (await scan(T.jobs)).filter((j) => j.riderId === q.rider.riderId && j.status === "DELIVERED" && j.deliveredAt?.slice(0, 10) === today());
+  const done = (await scan(T.jobs))
+    .filter((j) => j.riderId === q.rider.riderId && j.status === "DELIVERED")
+    .sort((a, b) => b.deliveredAt.localeCompare(a.deliveredAt));
+  const jobs = done.filter((j) => j.deliveredAt?.slice(0, 10) === today());
   const earnings = jobs.reduce((s, j) => s + (j.payout?.total || 0), 0);
-  res.json({ rider: q.rider, today: { earnings, trips: jobs.length, onTime: jobs.length ? 100 : 100, jobs: jobs.sort((a, b) => b.deliveredAt.localeCompare(a.deliveredAt)) } });
+  const onTime = jobs.length ? Math.round((100 * jobs.filter((j) => (j.tripMins || 0) <= (j.promisedMins || 60)).length) / jobs.length) : 100;
+  res.json({
+    rider: { ...q.rider, ...riderSpot(q.rider) },
+    today: { earnings, trips: jobs.length, onTime, jobs },
+    history: done.slice(0, 50),
+    lifetime: { trips: done.length, earnings: done.reduce((s, j) => s + (j.payout?.total || 0), 0) },
+  });
 });
 app.post("/api/me/duty", auth, async (q, res) => {
   q.rider.online = !!q.body?.online;
@@ -238,6 +267,59 @@ app.post("/api/jobs/:jobId/accept", auth, async (q, res) => {
   await accept(job, q.rider);
   res.json(job);
 });
+
+// live position from the rider app; forwarded to medKit so the patient sees the scooter move
+const lastForward = new Map();
+app.post("/api/jobs/:jobId/location", auth, async (q, res) => {
+  const { lat, lng, heading, remainingKm, etaMins, leg } = q.body || {};
+  if (typeof lat !== "number" || typeof lng !== "number") return res.status(400).json({ error: "lat, lng required" });
+  q.rider.lat = lat;
+  q.rider.lng = lng;
+  await put(T.riders, q.rider);
+  const job = await get(T.jobs, { jobId: q.params.jobId });
+  if (!job || job.riderId !== q.rider.riderId) return res.status(409).json({ error: "Not your job" });
+  const live = { jobId: job.jobId, orderId: job.orderId, lat, lng, heading, remainingKm, etaMins, leg, at: Date.now() };
+  io.emit("job:location", live);
+  res.json({ ok: true });
+  // tell medKit, at most once a second
+  if (job.callbackUrl && Date.now() - (lastForward.get(job.jobId) || 0) > 1000) {
+    lastForward.set(job.jobId, Date.now());
+    fetch(job.callbackUrl.replace(/\/delivery$/, "/rider-location"), {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(live), signal: AbortSignal.timeout(4000),
+    }).catch(() => {});
+  }
+});
+
+// road route between two points (OpenStreetMap data via the public OSRM server), cached
+const routeCache = new Map();
+app.get("/api/route", async (q, res) => {
+  const parse = (v) => String(v || "").split(",").map(Number);
+  const [aLat, aLng] = parse(q.query.from), [bLat, bLng] = parse(q.query.to);
+  if ([aLat, aLng, bLat, bLng].some((n) => !Number.isFinite(n))) return res.status(400).json({ error: "from=lat,lng&to=lat,lng" });
+  const key = [aLat, aLng, bLat, bLng].map((n) => n.toFixed(5)).join(",");
+  if (routeCache.has(key)) return res.json(routeCache.get(key));
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${aLng},${aLat};${bLng},${bLat}?overview=full&geometries=geojson&steps=true`;
+    const r = await fetch(url, { headers: { "User-Agent": "medbook-demo" }, signal: AbortSignal.timeout(8000) });
+    const d = await r.json();
+    const route = d.routes?.[0];
+    if (!route) throw new Error(d.code || "no route");
+    const out = {
+      source: "osrm",
+      coords: route.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
+      distanceKm: Math.round(route.distance / 100) / 10,
+      steps: route.legs[0].steps.map((st) => ({
+        type: st.maneuver.type, modifier: st.maneuver.modifier || "", name: st.name || "", exit: st.maneuver.exit,
+        at: [st.maneuver.location[1], st.maneuver.location[0]], distance: st.distance,
+      })),
+    };
+    routeCache.set(key, out);
+    res.json(out);
+  } catch (e) {
+    // offline fallback: a straight line
+    res.json({ source: "straight", coords: [[aLat, aLng], [bLat, bLng]], distanceKm: distanceKm({ lat: aLat, lng: aLng }, { lat: bLat, lng: bLng }), steps: [] });
+  }
+});
 app.post("/api/jobs/:jobId/decline", auth, async (q, res) => {
   const job = await get(T.jobs, { jobId: q.params.jobId });
   if (!job || job.offeredTo !== q.rider.riderId) return res.status(409).json({ error: "This order is no longer available" });
@@ -254,6 +336,7 @@ app.post("/api/jobs/:jobId/pickup", auth, async (q, res) => {
 app.post("/api/jobs/:jobId/deliver", auth, async (q, res) => {
   const job = await get(T.jobs, { jobId: q.params.jobId });
   if (!job || !mine(job, q.rider) || !["PICKED_UP", "ON_THE_WAY"].includes(job.status)) return res.status(409).json({ error: "Order is not out for delivery" });
+  if (job.pin && String(q.body?.pin || "") !== job.pin) return res.status(400).json({ error: "Wrong PIN. Ask the customer for the 4-digit delivery PIN." });
   await deliver(job);
   res.json(job);
 });
@@ -266,7 +349,9 @@ app.post("/api/jobs/:jobId/advance", async (q, res) => {
     // nobody on duty: hand it straight to any free captain so scripted demos keep moving
     const r = (await scan(T.riders)).filter((x) => x.status === "FREE").sort((a, b) => a.riderId.localeCompare(b.riderId))[0];
     if (!r) return res.status(409).json({ error: "No free captain" });
-    job.payout = payoutFor({ ...job, toPickupKm: (job.toPickupKm = 1.2) });
+    job.riderStart = riderSpot(r);
+    job.toPickupKm = Math.max(0.3, distanceKm(job.riderStart, job.pickup) || 1.2);
+    job.payout = payoutFor(job);
     await accept(job, r);
     return res.json(job);
   }

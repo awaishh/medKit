@@ -3,6 +3,9 @@
 import { CreateTableCommand, waitUntilTableExists } from "@aws-sdk/client-dynamodb";
 import { ddbRaw, put, T } from "./db.js";
 
+// idle spots, same as BASES in index.js
+const BASES = { rider_1: { lat: 28.5803, lng: 77.2262 }, rider_2: { lat: 28.5598, lng: 77.2297 }, rider_3: { lat: 28.5716, lng: 77.2512 } };
+
 const tables = [
   { TableName: T.riders, key: "riderId" },
   { TableName: T.jobs, key: "jobId" },
@@ -29,6 +32,6 @@ const riders = [
   { riderId: "rider_3", name: "Sunita Yadav", email: "sunita@gmail.com", vehicle: "Scooter · DL-5S-9012", phone: "+91-98000-00003", status: "FREE", online: false },
 ];
 for (const r of riders) {
-  await put(T.riders, r);
+  await put(T.riders, { ...r, ...BASES[r.riderId] });
   console.log("✅ rider", r.name, `<${r.email}>`);
 }
