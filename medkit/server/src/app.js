@@ -3,7 +3,7 @@ import cors from "cors";
 import multer from "multer";
 import { config, table } from "./config.js";
 import { setAttr } from "./db/repo.js";
-import { requireAuth, verifyToken } from "./auth.js";
+import { requireAuth, verifyToken, requirePartner } from "./auth.js";
 import { ingestPrescription, listPrescriptions, getFile } from "./services/ingest.js";
 import { findMedicine } from "./services/rag.js";
 import { speak } from "./services/tts.js";
@@ -69,9 +69,9 @@ export function createApp() {
   app.get("/api/public/card/:shareId", async (req, res) => res.json(await publicCard(req.params.shareId)));
 
   // ---- Partner webhooks (medShop, medBook): server-to-server ----
-  app.post("/api/webhooks/shop-response", (req, res) => res.json(handleShopResponse(req.body || {})));
-  app.post("/api/webhooks/delivery", async (req, res) => res.json(await handleDeliveryUpdate(req.body || {})));
-  app.post("/api/webhooks/rider-location", async (req, res) => res.json(await handleRiderLocation(req.body || {})));
+  app.post("/api/webhooks/shop-response", requirePartner, (req, res) => res.json(handleShopResponse(req.body || {})));
+  app.post("/api/webhooks/delivery", requirePartner, async (req, res) => res.json(await handleDeliveryUpdate(req.body || {})));
+  app.post("/api/webhooks/rider-location", requirePartner, async (req, res) => res.json(await handleRiderLocation(req.body || {})));
 
   // ---- Prescription images: <img> tags can't send headers, so the token comes in the URL ----
   app.get("/api/file", async (req, res) => {
@@ -102,10 +102,10 @@ export function createApp() {
     // demo pharmacies follow the patient: if none is nearby, medShop moves them close to this location
     if (loc.source === "browser") {
       await fetch(`${config.medshopUrl}/api/shops/near`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lat: loc.lat, lng: loc.lng }), signal: AbortSignal.timeout(10000),
+        method: "POST", headers: { "Content-Type": "application/json", "X-Partner-Key": config.partnerKey }, body: JSON.stringify({ lat: loc.lat, lng: loc.lng }), signal: AbortSignal.timeout(10000),
       }).catch(() => {});
     }
-    const shops = await fetch(`${config.medshopUrl}/api/shops`, { signal: AbortSignal.timeout(3000) }).then((r) => r.json()).catch(() => []);
+    const shops = await fetch(`${config.medshopUrl}/api/shops`, { headers: { "X-Partner-Key": config.partnerKey }, signal: AbortSignal.timeout(3000) }).then((r) => r.json()).catch(() => []);
     const nearest = shops
       .filter((s) => s.lat)
       .map((s) => ({ name: s.name, distanceKm: distanceKm(loc, s) }))

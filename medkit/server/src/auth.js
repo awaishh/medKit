@@ -5,6 +5,14 @@ import { config } from "./config.js";
 const secret = config.authSecret;
 if (secret === "dev-only-secret") console.warn("⚠️  AUTH_SECRET is not set in medkit/server/.env, using a dev-only secret");
 
+/** Server-to-server calls (medShop / medBook webhooks) must carry the shared partner key. */
+export function requirePartner(req, res, next) {
+  const got = Buffer.from(String(req.headers["x-partner-key"] || ""));
+  const want = Buffer.from(config.partnerKey);
+  if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return res.status(401).json({ error: "Partner key required" });
+  next();
+}
+
 export function hashPassword(pw) {
   const salt = crypto.randomBytes(16);
   const hash = crypto.scryptSync(String(pw), salt, 32);

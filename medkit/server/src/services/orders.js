@@ -29,7 +29,7 @@ export function distanceKm(a, b) {
 async function call(url, body, method = "POST") {
   const r = await fetch(url, {
     method,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-Partner-Key": config.partnerKey },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(8000),
   });

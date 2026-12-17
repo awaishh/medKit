@@ -12,7 +12,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let token = "";
 async function call(url, body, method = body ? "POST" : "GET") {
-  const headers = { "Content-Type": "application/json", ...(token && url.startsWith(KIT) ? { Authorization: `Bearer ${token}` } : {}) };
+  const headers = {
+    "Content-Type": "application/json",
+    ...(token && url.startsWith(KIT) ? { Authorization: `Bearer ${token}` } : {}),
+    ...(url.startsWith(BOOK) ? { "X-Partner-Key": config.partnerKey } : {}), // acting as the dispatch system
+  };
   const r = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`${method} ${url} -> ${r.status} ${d.error || ""}`);
@@ -24,7 +28,10 @@ const login = await call(`${KIT}/api/auth/login`, { email: config.demoEmail, pas
 token = login.token;
 const me = login.user;
 console.log(`logged in as ${me.name}`);
-await call(`${KIT}/api/me/location`, { source: "demo" });
+// stand next to pharmacy 1, wherever the pharmacies are right now (they follow the patient's real location)
+const shopsNow = await fetch(`${SHOP}/api/shops`, { headers: { "X-Partner-Key": config.partnerKey } }).then((r) => r.json());
+const first = shopsNow.find((s) => s.shopId === "shop_1") || shopsNow[0];
+await call(`${KIT}/api/me/location`, { lat: first.lat + 0.002, lng: first.lng + 0.002, accuracy: 20 });
 console.log("medKit health:", JSON.stringify(health.partners));
 if (!health.partners.medShop || !health.partners.medBook) throw new Error("medShop / medBook not running");
 

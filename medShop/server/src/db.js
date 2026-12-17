@@ -9,6 +9,8 @@ export const config = {
   region: process.env.AWS_REGION || "ap-southeast-2",
   port: Number(process.env.PORT || 4001),
   webOrigin: process.env.WEB_ORIGIN || "http://localhost:3001",
+  // shared secret for server-to-server calls (same PARTNER_KEY in medKit, medShop and medBook .env)
+  partnerKey: process.env.PARTNER_KEY || "dev-partner-key",
 };
 
 export const T = { shops: "medshop_shops", requests: "medshop_requests" };
