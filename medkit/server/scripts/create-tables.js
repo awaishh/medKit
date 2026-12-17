@@ -7,6 +7,8 @@ const defs = [
   { name: "prescriptions", pk: "userId", sk: "rxId" },
   { name: "medicines", pk: "userId", sk: "medicineId" },
   { name: "orders", pk: "orderId" },
+  { name: "logins", pk: "loginKey" },              // "phone:<10 digits>" and "share:<id>" -> userId
+  { name: "symptoms", pk: "userId", sk: "symptomId" },
 ];
 
 for (const d of defs) {

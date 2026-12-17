@@ -30,12 +30,19 @@ export const config = {
 
   port: Number(e.PORT || 4000),
   webOrigin: e.WEB_ORIGIN || "http://localhost:3000",
+  // The website may also be opened from a phone on the same Wi-Fi (QR code), so allow LAN origins on :3000.
+  isAllowedOrigin: (origin) =>
+    !origin || origin === (e.WEB_ORIGIN || "http://localhost:3000") ||
+    /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+):3000$/.test(origin),
   publicUrl: e.PUBLIC_URL || `http://localhost:${e.PORT || 4000}`, // partners call our webhooks here
   medshopUrl: e.MEDSHOP_URL || "http://localhost:4001",
   medbookUrl: e.MEDBOOK_URL || "http://localhost:4002",
   shopTimeoutSec: Number(e.SHOP_TIMEOUT_SECONDS || 60),
   demoUserId: e.DEMO_USER_ID || "user_kamla",
   ragMinScore: Number(e.RAG_MIN_SCORE || 0.55),
+  authSecret: e.AUTH_SECRET || "dev-only-secret",
+  demoPhone: e.DEMO_PHONE || "9000000001",
+  demoPin: e.DEMO_PIN || "1234",
 };
 
 export const table = (name) => `${config.tablePrefix}${name}`;
