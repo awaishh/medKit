@@ -34,7 +34,12 @@ export async function api(path, opts = {}) {
 }
 
 let socket;
+/** Live updates for the logged-in rider only: the server checks the session before joining. */
 export function getSocket() {
-  if (!socket) socket = io(API, { transports: ["websocket", "polling"] });
+  if (!socket) {
+    socket = io(API, { transports: ["websocket", "polling"] });
+    socket.on("connect", () => socket.emit("join", { token: getToken() }));
+  }
   return socket;
 }
+export const rejoin = () => socket?.connected && socket.emit("join", { token: getToken() });

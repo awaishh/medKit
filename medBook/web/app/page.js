@@ -6,7 +6,7 @@ import Phone from "@/components/Phone";
 import AuthScreen from "@/components/AuthScreen";
 import { TopCard, TabBar, IdleSheet, OfferSheet, NavHeader, TripSheet, DeliveredView, Toast } from "@/components/Overlays";
 import { OrdersTab, EarningsTab, ProfileTab } from "@/components/Tabs";
-import { api, getToken, setToken, clearToken, getSocket } from "@/lib/api";
+import { api, getToken, setToken, clearToken, getSocket, rejoin } from "@/lib/api";
 import { useTrip, useRoute } from "@/lib/useTrip";
 
 const LiveMap = dynamic(() => import("@/components/LiveMap"), { ssr: false });
@@ -151,8 +151,11 @@ export default function CaptainApp() {
   const toPickupRoute = useRoute(offer?.riderStart, offer?.pickup);
   const dropRoute = useRoute(offer?.pickup, offer?.drop);
 
-  const onLoggedIn = async (token) => { setToken(token); await refresh(); };
-  const logout = () => { clearToken(); setMe(null); setJob(null); setDone(null); setTab("home"); };
+  const onLoggedIn = async (token) => { setToken(token); rejoin(); await refresh(); };
+  const logout = async () => {
+    await api("/api/auth/logout", { method: "POST" }).catch(() => {});
+    clearToken(); setMe(null); setJob(null); setDone(null); setTab("home");
+  };
   const duty = (online) => run(async () => {
     const r = await api("/api/me/duty", { method: "POST", body: JSON.stringify({ online }) });
     setMe((m) => ({ ...m, ...r }));

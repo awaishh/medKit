@@ -22,7 +22,7 @@ The system is three independent services. Each has its own API server, web front
 | Service | Role | API | Web |
 |---|---|---|---|
 | `medkit/` | Patient assistant: voice chat, prescriptions, RAG, profile, ordering engine | `:4000` | `:3000` |
-| `medShop/` | Pharmacy website: public medicine catalogue and owner portal (order checklist, stock) | `:4001` | `:3001` |
+| `medShop/` | Pharmacy partner portal: each pharmacy signs in to its own order checklist and stock | `:4001` | `:3001` |
 | `medBook/` | Delivery partner (captain) app: order offers, pickup and drop-off | `:4002` | `:3002` |
 
 ```mermaid
@@ -66,10 +66,10 @@ For every user message, the most relevant medicines are retrieved (cosine simila
 - Browser geolocation: pharmacies are contacted nearest first
 
 **Pharmacy portal (medShop)**
-- Public medicine catalogue: 30 medicines with live stock badges (in stock, low, out of stock), search, category filters and counter-pickup order requests
-- Owner portal with email + password sign-in (accounts are provisioned, no sign-up)
-- Order checklist: medKit delivery orders and counter orders arrive live with a sound; tick "Med available to customer" to accept, or mark not available. medKit orders show a countdown and flag items that are out of stock
-- Owners update stock from the catalogue; accepted orders reduce stock
+- Two independent pharmacies (City Care Pharmacy, Apollo Medicos). Each owner signs in with email + password and sees only their own pharmacy's orders, stock and activity; accounts are provisioned, there is no sign-up
+- Order checklist: medKit orders arrive live with a sound and a countdown. Each item shows the pharmacy's stock; tick "Med available to customer" to accept, or "Not available" to pass the order to the next pharmacy
+- Medicine catalogue and stock: 30 medicines with in stock / low / out of stock status, search and filters; owners edit stock, and accepted orders reduce it automatically
+- Activity log of sign-ins, order decisions (with who made them) and stock changes
 
 **Delivery captain app (medBook)**
 - Mobile-first app in a phone frame, with email + password login and sign-up
@@ -125,8 +125,9 @@ cp .env.example medkit/server/.env
 | `POLLY_VOICE_ID`, `POLLY_ENGINE` | Voice settings (default `Kajal`, `neural`) |
 | `SHOP_TIMEOUT_SECONDS` | How long each pharmacy has to respond |
 | `AUTH_SECRET` | Secret used to sign login tokens (use a long random value) |
+| `PARTNER_KEY` | Shared secret for calls between medKit, medShop and medBook. Put the same long random value in all three `.env` files |
 
-`medShop/server/.env` and `medBook/server/.env` only need `AWS_REGION`, `AWS_PROFILE`, `PORT` and `WEB_ORIGIN`.
+`medShop/server/.env` and `medBook/server/.env` need `AWS_REGION`, `AWS_PROFILE`, `PORT`, `WEB_ORIGIN` and the same `PARTNER_KEY` as medKit.
 
 AWS credentials are read from the AWS CLI profile and are never stored in the repository.
 
@@ -141,21 +142,19 @@ npm run dev          # start all three APIs and web apps
 | Application | URL |
 |---|---|
 | Patient app | http://localhost:3000 |
-| Pharmacy 1 owner portal | http://localhost:3001/shop_1/orders |
-| Pharmacy 2 owner portal | http://localhost:3001/shop_2/orders |
-| Pharmacy catalogues | http://localhost:3001 |
+| Pharmacy portal (open two tabs: one per pharmacy) | http://localhost:3001 |
 | Delivery captain app | http://localhost:3002 |
 
 Demo accounts:
 - Patient app: email `demo@gmail.com`, password `123456`
 - Captain app: email `captain@gmail.com`, password `123456`
-- Pharmacy owners: `citycare@gmail.com` (City Care Pharmacy) and `apollo@gmail.com` (Apollo Medicos), password `123456`
+- Pharmacy owners: `citycare@gmail.com` (City Care Pharmacy) and `apollo@gmail.com` (Apollo Medicos), password `123456`. The session belongs to the browser tab, so each tab can be signed in to a different pharmacy
 
 ## Usage walkthrough
 
 1. Open the four URLs above in separate browser windows. The patient app starts at a home page; log in with the demo account to reach the chat. Allow microphone and location access when prompted.
 2. In the patient app, say or type "I need my thyroid medicine". The assistant cites the latest prescription and asks for confirmation. Reply "yes".
-3. Pharmacy 1 (nearest) receives the order in its checklist. Its Thyronorm 50 is out of stock, so click **Not available** (or let the timer run out).
+3. In two tabs of the pharmacy portal, sign in as City Care Pharmacy and as Apollo Medicos. Pharmacy 1 (nearest) receives the order in its checklist. Its Thyronorm 50 is out of stock, so click **Not available** (or let the timer run out).
 4. Pharmacy 2 receives the order. Tick **Med available to customer**.
 5. In the captain app, log in and swipe **Go on duty** (before or after the order). Swipe to accept the offer and follow the route to the pharmacy (**Skip** fast-forwards the ride). Tick the items, swipe to confirm pickup, ride to the customer and enter the delivery PIN shown in the patient app.
 6. The patient app shows and speaks each step until delivery is complete.
@@ -188,7 +187,7 @@ medkit/
   web/       Next.js patient app (assistant, prescriptions, profile, body map, QR card)
 medShop/
   server/    pharmacy API, catalogue, stock
-  web/       pharmacy catalogue and owner portal
+  web/       pharmacy partner portal (sign in, order checklist, stock)
 medBook/
   server/    delivery API, riders, jobs
   web/       captain app (mobile)
@@ -196,7 +195,10 @@ samples/     sample prescription images
 ```
 
 ## Security and safety
-- Passwords are hashed with scrypt; sessions use HMAC-signed tokens
+- Passwords are hashed with scrypt; sessions use HMAC-signed tokens. Pharmacy and rider sessions are also recorded on the server, so signing out really ends them; 5 wrong passwords lock an account for 5 minutes
+- Every call between the three apps (order requests, answers, delivery bookings and webhooks) must carry the shared `PARTNER_KEY`; requests without it are rejected
+- Each pharmacy can only read and change its own orders and stock; the shop list given to medKit has no stock or owner details; order decisions and stock changes are logged with who made them
+- Riders get live updates only for their own offers and trips. The delivery PIN is never sent to the rider app, and 5 wrong PINs block the drop-off
 - Patient data endpoints require authentication; prescription files are only served to their owner
 - The S3 bucket is private and encrypted at rest
 - The public medical card exposes only emergency-relevant information, and its link can be revoked at any time

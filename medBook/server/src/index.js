@@ -7,19 +7,31 @@ import http from "http";
 import crypto from "crypto";
 import { Server } from "socket.io";
 import { v4 as uuid } from "uuid";
-import { config, T, put, get, scan } from "./db.js";
+import { config, T, put, get, scan, setFields } from "./db.js";
 
 const app = express();
 const LAN = /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+):3002$/;
 const corsOrigin = (origin, cb) => cb(null, !origin || origin === config.webOrigin || LAN.test(origin));
+app.disable("x-powered-by");
 app.use(cors({ origin: corsOrigin }));
-app.use(express.json());
+app.use(express.json({ limit: "100kb" }));
+app.use((_q, res, next) => {
+  res.set({ "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store" });
+  next();
+});
 
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: corsOrigin } });
 
 const OFFER_SECONDS = Number(process.env.OFFER_SECONDS || 30);
-const SECRET = process.env.MEDBOOK_SECRET || "medbook-dev-secret";
+const SECRET = process.env.MEDBOOK_SECRET || crypto.createHash("sha256").update(`medbook:${config.partnerKey}`).digest("hex");
+const SESSION_DAYS = 7;
+const safeEqual = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+/** medKit (and test scripts) only: server-to-server calls carry the shared partner key. */
+function partner(req, res, next) {
+  if (!safeEqual(req.headers["x-partner-key"] || "", config.partnerKey)) return res.status(401).json({ error: "Partner key required" });
+  next();
+}
 
 // where each captain waits when idle (South Delhi, near the demo pharmacies)
 const BASES = {
@@ -57,21 +69,47 @@ function payoutFor(job) {
 }
 
 const sign = (p) => crypto.createHmac("sha256", SECRET).update(p).digest("base64url");
-const tokenFor = (riderId) => { const p = Buffer.from(JSON.stringify({ rid: riderId, exp: Date.now() + 30 * 864e5 })).toString("base64url"); return `${p}.${sign(p)}`; };
+// Signed token {rid, sid, exp}; the session id must also be live on the rider, so "Log out" really ends it.
+const tokenFor = (riderId, sid, exp) => { const p = Buffer.from(JSON.stringify({ rid: riderId, sid, exp })).toString("base64url"); return `${p}.${sign(p)}`; };
 function verify(token = "") {
   const [p, s] = String(token).split(".");
-  if (!p || !s || s !== sign(p)) return null;
+  if (!p || !s || !safeEqual(s, sign(p))) return null;
   try { const d = JSON.parse(Buffer.from(p, "base64url").toString()); return d.exp > Date.now() ? d : null; } catch { return null; }
 }
+async function sessionRider(token) {
+  const d = verify(token);
+  if (!d) return null;
+  const rider = await get(T.riders, { riderId: d.rid });
+  return rider?.sessions?.[d.sid] > Date.now() ? { rider, sid: d.sid } : null;
+}
+async function newSession(rider) {
+  const sid = crypto.randomBytes(12).toString("base64url");
+  const exp = Date.now() + SESSION_DAYS * 864e5;
+  rider.sessions = { ...Object.fromEntries(Object.entries(rider.sessions || {}).filter(([, e]) => e > Date.now())), [sid]: exp };
+  if (rider.createdAt && !(await get(T.riders, { riderId: rider.riderId }))) await put(T.riders, rider); // brand-new sign-up
+  else await setFields(T.riders, { riderId: rider.riderId }, { sessions: rider.sessions });
+  return tokenFor(rider.riderId, sid, exp);
+}
 async function auth(req, res, next) {
-  const d = verify((req.headers.authorization || "").replace(/^Bearer\s+/i, ""));
-  if (!d) return res.status(401).json({ error: "Please log in" });
-  req.rider = await get(T.riders, { riderId: d.rid });
-  if (!req.rider) return res.status(401).json({ error: "Rider not found" });
+  const s = await sessionRider((req.headers.authorization || "").replace(/^Bearer\s+/i, ""));
+  if (!s) return res.status(401).json({ error: "Please log in" });
+  req.rider = s.rider;
+  req.sid = s.sid;
   next();
 }
+// lock an email for 5 minutes after 5 wrong passwords
+const failures = new Map();
 const norm = (e = "") => String(e).trim().toLowerCase();
-const publicRider = (r) => { if (!r) return r; const { passwordHash, ...rest } = r; return rest; }; // never send password hashes
+const publicRider = (r) => { if (!r) return r; const { passwordHash, sessions, ...rest } = r; return rest; }; // never send password hashes
+// what a rider may see of a job: never the customer's delivery PIN or medKit's webhook address
+const riderJob = (j) => { if (!j) return j; const { pin, callbackUrl, declinedBy, pinTries, ...rest } = j; return rest; };
+
+// live updates go only to the rider concerned (rooms need a valid session)
+io.on("connection", (sock) => sock.on("join", async ({ token } = {}) => {
+  const s = await sessionRider(token).catch(() => null);
+  if (s) sock.join(`rider:${s.rider.riderId}`);
+}));
+const toRider = (riderId, event, data) => riderId && io.to(`rider:${riderId}`).emit(event, data);
 
 // passwords: scrypt with a random salt
 function hashPassword(pw) {
@@ -90,7 +128,7 @@ async function notifyMedKit(job) {
   try {
     await fetch(job.callbackUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-Partner-Key": config.partnerKey },
       body: JSON.stringify({
         orderId: job.orderId, jobId: job.jobId, status: job.status,
         riderName: job.riderName, riderVehicle: job.riderVehicle, etaMins: job.etaMins, shopName: job.pickup?.shopName,
@@ -106,7 +144,9 @@ async function notifyMedKit(job) {
 async function save(job, { notify = true } = {}) {
   job.updatedAt = new Date().toISOString();
   await put(T.jobs, job);
-  io.emit("job:update", job);
+  // the rider it was offered to, the rider doing it, and the rider who just lost the offer
+  const view = riderJob(job);
+  for (const rid of new Set([job.offeredTo, job.riderId, job.lastOfferedTo].filter(Boolean))) toRider(rid, "job:update", view);
   if (notify) await notifyMedKit(job);
 }
 const step = (job, status) => { job.status = status; job.history.push({ status, at: new Date().toISOString() }); };
@@ -116,6 +156,7 @@ const offerTimers = new Map();
 
 async function offerNext(job) {
   clearTimeout(offerTimers.get(job.jobId));
+  job.lastOfferedTo = job.offeredTo; // so that rider's app hears the offer is gone
   // only captains who are on duty get offers
   const riders = (await scan(T.riders)).filter((r) => r.online === true && r.status === "FREE" && !(job.declinedBy || []).includes(r.riderId));
   riders.sort((a, b) => a.riderId.localeCompare(b.riderId));
@@ -155,8 +196,8 @@ async function accept(job, rider) {
   clearTimeout(offerTimers.get(job.jobId));
   rider.status = "BUSY";
   rider.jobId = job.jobId;
-  await put(T.riders, rider);
-  io.emit("rider:update", publicRider(rider));
+  await setFields(T.riders, { riderId: rider.riderId }, { status: "BUSY", jobId: job.jobId });
+  toRider(rider.riderId, "rider:update", publicRider(rider));
   Object.assign(job, {
     riderId: rider.riderId, riderName: rider.name, riderVehicle: rider.vehicle, acceptedAt: new Date().toISOString(),
     etaMins: rideMins(job.toPickupKm) + 3 + rideMins(job.distanceKm),
@@ -190,16 +231,16 @@ async function deliver(job) {
     delete rider.jobId;
     rider.lat = job.drop.lat;
     rider.lng = job.drop.lng;
-    await put(T.riders, rider);
-    io.emit("rider:update", publicRider(rider));
+    await setFields(T.riders, { riderId: rider.riderId }, { status: "FREE", lat: rider.lat, lng: rider.lng }, ["jobId"]);
+    toRider(rider.riderId, "rider:update", publicRider(rider));
   }
   retryWaiting().catch(() => {});
 }
 
 // ---------- routes ----------
 app.get("/api/health", (_q, res) => res.json({ ok: true, service: "medBook" }));
-app.get("/api/riders", async (_q, res) => res.json((await scan(T.riders)).map(publicRider).sort((a, b) => a.riderId.localeCompare(b.riderId))));
-app.get("/api/jobs", async (_q, res) => res.json((await scan(T.jobs)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30)));
+app.get("/api/riders", partner, async (_q, res) => res.json((await scan(T.riders)).map(publicRider).sort((a, b) => a.riderId.localeCompare(b.riderId))));
+app.get("/api/jobs", partner, async (_q, res) => res.json((await scan(T.jobs)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30)));
 
 // rider auth: email + password
 app.post("/api/auth/signup", async (q, res) => {
@@ -213,14 +254,29 @@ app.post("/api/auth/signup", async (q, res) => {
     riderId: `rider_${uuid().slice(0, 6)}`, name: String(name).trim(), email: e, passwordHash: hashPassword(password),
     vehicle: vehicle ? `Scooter · ${String(vehicle).toUpperCase()}` : "Scooter", status: "FREE", online: false, createdAt: new Date().toISOString(),
   };
-  await put(T.riders, rider);
-  res.json({ token: tokenFor(rider.riderId), rider: publicRider(rider) });
+  const token = await newSession(rider);
+  res.json({ token, rider: publicRider(rider) });
 });
 app.post("/api/auth/login", async (q, res) => {
   const e = norm(q.body?.email);
+  const f = failures.get(e);
+  if (f?.until > Date.now()) return res.status(429).json({ error: `Too many wrong attempts. Try again in ${Math.ceil((f.until - Date.now()) / 60000)} min.` });
   const rider = (await scan(T.riders)).find((r) => r.email === e);
-  if (!rider || !checkPassword(q.body?.password, rider.passwordHash)) return res.status(401).json({ error: "Wrong email or password" });
-  res.json({ token: tokenFor(rider.riderId), rider: publicRider(rider) });
+  if (!rider || !checkPassword(q.body?.password, rider.passwordHash)) {
+    const n = (f?.count || 0) + 1;
+    failures.set(e, n >= 5 ? { count: 0, until: Date.now() + 5 * 60 * 1000 } : { count: n });
+    return res.status(401).json({ error: n >= 5 ? "Too many wrong attempts. This account is locked for 5 minutes." : "Wrong email or password" });
+  }
+  failures.delete(e);
+  const token = await newSession(rider);
+  res.json({ token, rider: publicRider(rider) });
+});
+app.post("/api/auth/logout", auth, async (q, res) => {
+  delete q.rider.sessions[q.sid];
+  // logging out of the last open session also ends the shift (unless a delivery is in progress)
+  const stillSignedIn = Object.values(q.rider.sessions).some((e) => e > Date.now());
+  await setFields(T.riders, { riderId: q.rider.riderId }, { sessions: q.rider.sessions, ...(q.rider.status === "FREE" && !stillSignedIn ? { online: false } : {}) });
+  res.json({ ok: true });
 });
 
 // the logged-in rider
@@ -233,15 +289,15 @@ app.get("/api/me", auth, async (q, res) => {
   const onTime = jobs.length ? Math.round((100 * jobs.filter((j) => (j.tripMins || 0) <= (j.promisedMins || 60)).length) / jobs.length) : 100;
   res.json({
     rider: publicRider({ ...q.rider, ...riderSpot(q.rider) }),
-    today: { earnings, trips: jobs.length, onTime, jobs },
-    history: done.slice(0, 50),
+    today: { earnings, trips: jobs.length, onTime, jobs: jobs.map(riderJob) },
+    history: done.slice(0, 50).map(riderJob),
     lifetime: { trips: done.length, earnings: done.reduce((s, j) => s + (j.payout?.total || 0), 0) },
   });
 });
 app.post("/api/me/duty", auth, async (q, res) => {
   q.rider.online = !!q.body?.online;
-  await put(T.riders, q.rider);
-  io.emit("rider:update", publicRider(q.rider));
+  await setFields(T.riders, { riderId: q.rider.riderId }, { online: q.rider.online });
+  toRider(q.rider.riderId, "rider:update", publicRider(q.rider));
   if (q.rider.online) retryWaiting().catch(() => {});
   res.json(publicRider(q.rider));
 });
@@ -249,9 +305,9 @@ app.post("/api/me/duty", auth, async (q, res) => {
 app.post("/api/me/location", auth, async (q, res) => {
   const lat = Number(q.body?.lat), lng = Number(q.body?.lng);
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return res.status(400).json({ error: "lat, lng required" });
-  if (q.rider.status === "FREE") {
-    Object.assign(q.rider, { lat, lng, locatedAt: new Date().toISOString() });
-    await put(T.riders, q.rider);
+  // idle position only: during a trip the ride itself moves the captain
+  if (await setFields(T.riders, { riderId: q.rider.riderId }, { lat, lng, locatedAt: new Date().toISOString() }, [], { status: "FREE" })) {
+    Object.assign(q.rider, { lat, lng });
   }
   res.json(publicRider({ ...q.rider, ...riderSpot(q.rider) }));
 });
@@ -260,11 +316,11 @@ app.get("/api/me/job", auth, async (q, res) => {
   const all = await scan(T.jobs);
   const job = all.find((j) => j.riderId === q.rider.riderId && ["ASSIGNED", "PICKED_UP", "ON_THE_WAY"].includes(j.status))
     || all.find((j) => j.status === "OFFERED" && j.offeredTo === q.rider.riderId);
-  res.json(job || null);
+  res.json(riderJob(job) || null);
 });
 
 // medKit books a delivery
-app.post("/api/jobs", async (q, res) => {
+app.post("/api/jobs", partner, async (q, res) => {
   const b = q.body || {};
   if (!b.orderId || !b.pickup || !b.drop) return res.status(400).json({ error: "orderId, pickup, drop required" });
   const job = {
@@ -291,7 +347,7 @@ app.post("/api/jobs/:jobId/accept", auth, async (q, res) => {
   const job = await get(T.jobs, { jobId: q.params.jobId });
   if (!job || job.status !== "OFFERED" || job.offeredTo !== q.rider.riderId) return res.status(409).json({ error: "This order is no longer available" });
   await accept(job, q.rider);
-  res.json(job);
+  res.json(riderJob(job));
 });
 
 // live position from the rider app; forwarded to medKit so the patient sees the scooter move
@@ -299,26 +355,24 @@ const lastForward = new Map();
 app.post("/api/jobs/:jobId/location", auth, async (q, res) => {
   const { lat, lng, heading, remainingKm, etaMins, leg } = q.body || {};
   if (typeof lat !== "number" || typeof lng !== "number") return res.status(400).json({ error: "lat, lng required" });
-  q.rider.lat = lat;
-  q.rider.lng = lng;
-  await put(T.riders, q.rider);
   const job = await get(T.jobs, { jobId: q.params.jobId });
-  if (!job || job.riderId !== q.rider.riderId) return res.status(409).json({ error: "Not your job" });
+  if (!job || job.riderId !== q.rider.riderId || !["ASSIGNED", "PICKED_UP", "ON_THE_WAY"].includes(job.status)) return res.status(409).json({ error: "Not your active job" });
+  await setFields(T.riders, { riderId: q.rider.riderId }, { lat, lng });
   const live = { jobId: job.jobId, orderId: job.orderId, lat, lng, heading, remainingKm, etaMins, leg, at: Date.now() };
-  io.emit("job:location", live);
+  toRider(q.rider.riderId, "job:location", live);
   res.json({ ok: true });
   // tell medKit, at most once a second
   if (job.callbackUrl && Date.now() - (lastForward.get(job.jobId) || 0) > 1000) {
     lastForward.set(job.jobId, Date.now());
     fetch(job.callbackUrl.replace(/\/delivery$/, "/rider-location"), {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(live), signal: AbortSignal.timeout(4000),
+      method: "POST", headers: { "Content-Type": "application/json", "X-Partner-Key": config.partnerKey }, body: JSON.stringify(live), signal: AbortSignal.timeout(4000),
     }).catch(() => {});
   }
 });
 
 // road route between two points (OpenStreetMap data via the public OSRM server), cached
 const routeCache = new Map();
-app.get("/api/route", async (q, res) => {
+app.get("/api/route", auth, async (q, res) => {
   const parse = (v) => String(v || "").split(",").map(Number);
   const [aLat, aLng] = parse(q.query.from), [bLat, bLng] = parse(q.query.to);
   if ([aLat, aLng, bLat, bLng].some((n) => !Number.isFinite(n))) return res.status(400).json({ error: "from=lat,lng&to=lat,lng" });
@@ -357,18 +411,23 @@ app.post("/api/jobs/:jobId/pickup", auth, async (q, res) => {
   const job = await get(T.jobs, { jobId: q.params.jobId });
   if (!job || !mine(job, q.rider) || job.status !== "ASSIGNED") return res.status(409).json({ error: "Order is not waiting for pickup" });
   await pickup(job);
-  res.json(job);
+  res.json(riderJob(job));
 });
 app.post("/api/jobs/:jobId/deliver", auth, async (q, res) => {
   const job = await get(T.jobs, { jobId: q.params.jobId });
   if (!job || !mine(job, q.rider) || !["PICKED_UP", "ON_THE_WAY"].includes(job.status)) return res.status(409).json({ error: "Order is not out for delivery" });
-  if (job.pin && String(q.body?.pin || "") !== job.pin) return res.status(400).json({ error: "Wrong PIN. Ask the customer for the 4-digit delivery PIN." });
+  if ((job.pinTries || 0) >= 5) return res.status(429).json({ error: "Too many wrong PINs. Please call the customer or support." });
+  if (job.pin && String(q.body?.pin || "") !== job.pin) {
+    job.pinTries = (job.pinTries || 0) + 1;
+    await put(T.jobs, job);
+    return res.status(400).json({ error: `Wrong PIN. Ask the customer for the 4-digit delivery PIN (${5 - job.pinTries} tries left).` });
+  }
   await deliver(job);
-  res.json(job);
+  res.json(riderJob(job));
 });
 
 // generic next step (used by tests / dashboards): OFFERED → ASSIGNED → PICKED_UP → ON_THE_WAY → DELIVERED
-app.post("/api/jobs/:jobId/advance", async (q, res) => {
+app.post("/api/jobs/:jobId/advance", partner, async (q, res) => {
   const job = await get(T.jobs, { jobId: q.params.jobId });
   if (!job) return res.status(404).json({ error: "job not found" });
   if (job.status === "WAITING_RIDER") {
