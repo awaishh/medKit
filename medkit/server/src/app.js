@@ -2,11 +2,11 @@ import express from "express";
 import cors from "cors";
 import multer from "multer";
 import { config, table } from "./config.js";
-import { getItem } from "./db/repo.js";
+import { getItem, setAttr } from "./db/repo.js";
 import { ingestPrescription, listPrescriptions, getFile } from "./services/ingest.js";
 import { findMedicine } from "./services/rag.js";
 import { speak } from "./services/tts.js";
-import { getOrder, latestOrder, createOrder, resolveItems, handleShopResponse, handleDeliveryUpdate } from "./services/orders.js";
+import { getOrder, latestOrder, createOrder, resolveItems, handleShopResponse, handleDeliveryUpdate, DEMO_LOCATION, distanceKm } from "./services/orders.js";
 import { chat, resetSession } from "./agent/agent.js";
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -47,6 +47,21 @@ export function createApp() {
     const user = await getItem(table("users"), { userId: userId(req) });
     if (!user) return res.status(404).json({ error: "User not found. Run: npm run setup" });
     res.json(user);
+  });
+
+  // Patient's live location from the browser (or the demo home location)
+  app.post("/api/user/location", async (req, res) => {
+    const { lat, lng, accuracy, source } = req.body || {};
+    const loc = source === "demo" || !Number.isFinite(Number(lat))
+      ? { ...DEMO_LOCATION, updatedAt: new Date().toISOString() }
+      : { lat: Number(lat), lng: Number(lng), accuracy: Math.round(Number(accuracy) || 0), source: "browser", updatedAt: new Date().toISOString() };
+    await setAttr(table("users"), { userId: userId(req) }, "location", loc);
+    const shops = await fetch(`${config.medshopUrl}/api/shops`, { signal: AbortSignal.timeout(3000) }).then((r) => r.json()).catch(() => []);
+    const nearest = shops
+      .filter((s) => s.lat)
+      .map((s) => ({ name: s.name, distanceKm: distanceKm(loc, s) }))
+      .sort((a, b) => a.distanceKm - b.distanceKm);
+    res.json({ location: loc, nearestShops: nearest });
   });
 
   // ---- Prescriptions (S3 + AI + DynamoDB) ----

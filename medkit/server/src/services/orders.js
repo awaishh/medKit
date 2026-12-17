@@ -15,6 +15,17 @@ const say = (order, status, message, extra = {}) =>
 
 const saveOrder = (order) => putItem(table("orders"), order);
 
+// Kamla ji's home (Lajpat Nagar, New Delhi): used when the browser location isn't available.
+export const DEMO_LOCATION = { lat: 28.5677, lng: 77.2433, source: "demo" };
+
+/** Distance between two {lat,lng} points in km. */
+export function distanceKm(a, b) {
+  const R = 6371, rad = (d) => (d * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(h)) * 10) / 10;
+}
+
 async function call(url, body, method = "POST") {
   const r = await fetch(url, {
     method,
@@ -50,6 +61,7 @@ export async function createOrder(userId, items) {
     userId,
     patientName: user.name,
     address: user.address,
+    location: user.location?.lat ? user.location : DEMO_LOCATION,
     items,
     status: "SEARCHING",
     attempts: [],
@@ -68,7 +80,10 @@ export async function createOrder(userId, items) {
 async function runCascade(order) {
   let shops;
   try {
-    shops = (await call(`${config.medshopUrl}/api/shops`, null, "GET")).sort((a, b) => a.priority - b.priority);
+    // Shops have fixed locations; try the nearest one first.
+    shops = (await call(`${config.medshopUrl}/api/shops`, null, "GET"))
+      .map((s) => ({ ...s, distanceKm: s.lat ? distanceKm(order.location, s) : null }))
+      .sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999) || a.priority - b.priority);
   } catch (e) {
     order.status = "FAILED";
     await saveOrder(order);
@@ -80,18 +95,23 @@ async function runCascade(order) {
     order.status = "WAITING_SHOP";
     order.currentShopId = shop.shopId;
     await saveOrder(order);
-    say(order, "WAITING_SHOP", `Checking with ${shop.name}.`, { shopId: shop.shopId, shopName: shop.name, timeoutSec: config.shopTimeoutSec });
+    const away = shop.distanceKm != null ? ` (${shop.distanceKm} km away)` : "";
+    say(order, "WAITING_SHOP", `Checking with ${shop.name}${away}.`, { shopId: shop.shopId, shopName: shop.name, distanceKm: shop.distanceKm, timeoutSec: config.shopTimeoutSec });
 
     const sentAt = new Date().toISOString();
     const r = await askShop(shop, order);
     order.attempts.push({ shopId: shop.shopId, shopName: shop.name, sentAt, outcome: r.outcome, respondedAt: new Date().toISOString() });
 
     if (r.outcome === "ACCEPTED") {
-      Object.assign(order, { status: "CONFIRMED", confirmedShopId: shop.shopId, confirmedShopName: shop.name, shopAddress: shop.address });
+      Object.assign(order, {
+        status: "CONFIRMED", confirmedShopId: shop.shopId, confirmedShopName: shop.name, shopAddress: shop.address,
+        items: r.items?.length ? r.items : order.items, total: r.total || undefined,
+      });
       delete order.currentShopId;
       await saveOrder(order);
       call(`${config.medshopUrl}/api/requests/${order.orderId}__${shop.shopId}/confirm`).catch(() => {});
-      say(order, "CONFIRMED", `Good news! ${shop.name} has your medicine. I am booking a delivery now.`, { shopId: shop.shopId, shopName: shop.name });
+      const bill = order.total ? ` The bill is ${order.total} rupees, to pay on delivery.` : "";
+      say(order, "CONFIRMED", `Good news! ${shop.name} has your medicine.${bill} I am booking a delivery now.`, { shopId: shop.shopId, shopName: shop.name, items: order.items, total: order.total });
       await bookDelivery(order, shop);
       return;
     }
@@ -125,6 +145,8 @@ function askShop(shop, order) {
       shopId: shop.shopId,
       patientName: order.patientName,
       address: order.address,
+      customerLocation: { lat: order.location.lat, lng: order.location.lng },
+      distanceKm: shop.distanceKm,
       items: order.items,
       expiresAt: Date.now() + ms,
       timeoutSec: config.shopTimeoutSec,
@@ -138,13 +160,13 @@ function askShop(shop, order) {
 }
 
 /** Webhook from medShop. Returns {ok:false} when the answer came too late. */
-export function handleShopResponse({ orderId, shopId, inStock, canDeliver, etaMins }) {
+export function handleShopResponse({ orderId, shopId, inStock, canDeliver, items, total, prepMins }) {
   const key = `${orderId}:${shopId}`;
   const p = pending.get(key);
   if (!p) return { ok: false, reason: "expired" };
   clearTimeout(p.timer);
   pending.delete(key);
-  p.resolve({ outcome: !inStock ? "OUT_OF_STOCK" : !canDeliver ? "NO_DELIVERY" : "ACCEPTED", etaMins: Number(etaMins) || undefined });
+  p.resolve({ outcome: !inStock ? "OUT_OF_STOCK" : !canDeliver ? "NO_DELIVERY" : "ACCEPTED", items, total: Number(total) || 0, prepMins });
   return { ok: true };
 }
 
@@ -152,8 +174,9 @@ async function bookDelivery(order, shop) {
   try {
     const r = await call(`${config.medbookUrl}/api/jobs`, {
       orderId: order.orderId,
-      pickup: { shopId: shop.shopId, shopName: shop.name, address: shop.address },
-      drop: { name: order.patientName, address: order.address },
+      pickup: { shopId: shop.shopId, shopName: shop.name, address: shop.address, lat: shop.lat, lng: shop.lng },
+      drop: { name: order.patientName, address: order.address, lat: order.location.lat, lng: order.location.lng },
+      distanceKm: shop.distanceKm,
       items: order.items,
       callbackUrl: `${config.publicUrl}/api/webhooks/delivery`,
     });

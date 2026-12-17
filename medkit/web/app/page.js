@@ -45,6 +45,8 @@ export default function PatientPage() {
   const [voiceOn, setVoiceOn] = useState(true);
   const [error, setError] = useState("");
   const [canListen, setCanListen] = useState(true);
+  const [loc, setLoc] = useState(null); // { location, nearestShops }
+  const [locMsg, setLocMsg] = useState("Finding your location…");
   const sessionRef = useRef("");
   const voiceRef = useRef(voiceOn);
   const langRef = useRef(lang);
@@ -52,10 +54,39 @@ export default function PatientPage() {
   voiceRef.current = voiceOn;
   langRef.current = lang;
 
+  async function saveLocation(body) {
+    try {
+      const r = await api("/api/user/location", { method: "POST", body: JSON.stringify({ ...body, userId: USER_ID }) });
+      setLoc(r);
+    } catch (e) {
+      setLocMsg(e.message);
+    }
+  }
+
+  // Shops have fixed locations; the patient's location comes from the browser.
+  function locateMe() {
+    if (!navigator.geolocation) {
+      setLocMsg("This browser can't share location. Using home address.");
+      return saveLocation({ source: "demo" });
+    }
+    setLoc(null);
+    setLocMsg("Finding your location…");
+    navigator.geolocation.getCurrentPosition(
+      (p) => saveLocation({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
+      () => {
+        setLocMsg("Location not allowed. Using home address.");
+        saveLocation({ source: "demo" });
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  }
+
   useEffect(() => {
     sessionRef.current = `web_${Date.now()}`;
     setCanListen(speechSupported());
     api(`/api/user?userId=${USER_ID}`).then(setUser).catch((e) => setError(e.message));
+    locateMe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -67,6 +98,7 @@ export default function PatientPage() {
         return {
           ...base,
           items: u.items || base.items,
+          total: u.total ?? base.total,
           status: u.status,
           shopName: u.status === "CONFIRMED" ? u.shopName : base.shopName,
           riderName: u.riderName ?? base.riderName,
@@ -137,6 +169,7 @@ export default function PatientPage() {
 
   const firstName = user?.name?.split(" ")[0];
   const recent = messages.slice(-6);
+  const nearest = loc?.nearestShops?.[0];
 
   return (
     <div className="patient">
@@ -144,6 +177,20 @@ export default function PatientPage() {
         <div>
           <h1>{greeting()}{firstName ? `, ${firstName} ji` : ""} ☀️</h1>
           <p className="sub">It's cold outside. Stay warm, and I'll get your medicines home. ❄️</p>
+          <div className="locbar">
+            📍{" "}
+            {loc
+              ? loc.location.source === "browser"
+                ? `Using your current location (±${loc.location.accuracy} m)`
+                : `Home: ${user?.address || "Lajpat Nagar, New Delhi"}`
+              : locMsg}
+            {nearest && <> · nearest shop <b>{nearest.name}</b>, {nearest.distanceKm} km</>}
+            {nearest && nearest.distanceKm > 25 && <span className="far"> (demo shops are in South Delhi)</span>}
+            <span className="locbtns">
+              <button className="linkbtn" onClick={locateMe}>Use my location</button>
+              <button className="linkbtn" onClick={() => saveLocation({ source: "demo" })}>Use home</button>
+            </span>
+          </div>
         </div>
         <div className="controls">
           <div className="seg">
@@ -192,7 +239,14 @@ export default function PatientPage() {
               <h2>{TRACKER_TITLE[order.status] || "🛵 Your order"}</h2>
               {order.items && (
                 <div className="tracker-items">
-                  {order.items.map((it) => `${it.name} ${it.strength ?? ""} × ${it.quantity}`).join(", ")}
+                  {order.items.map((it) => (
+                    <div key={it.medicineId} className="titem">
+                      {it.imageUrl && <img src={it.imageUrl} alt={it.name} />}
+                      <span>{it.name} {it.strength ?? ""} × {it.quantity}</span>
+                      {it.price != null && <b>₹{it.price * it.quantity}</b>}
+                    </div>
+                  ))}
+                  {order.total > 0 && <div className="ttotal">Total ₹{order.total} · pay on delivery</div>}
                 </div>
               )}
               {order.shopName && <div className="eta-sub">From {order.shopName}{order.riderName ? ` · rider ${order.riderName}` : ""}</div>}

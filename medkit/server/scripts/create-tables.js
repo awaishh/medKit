@@ -1,4 +1,4 @@
-﻿import { CreateTableCommand, waitUntilTableExists } from "@aws-sdk/client-dynamodb";
+import { CreateTableCommand, waitUntilTableExists } from "@aws-sdk/client-dynamodb";
 import { ddbRaw } from "../src/aws/clients.js";
 import { table } from "../src/config.js";
 
