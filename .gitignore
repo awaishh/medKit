@@ -7,3 +7,11 @@ dist/
 *.csv
 .DS_Store
 AGENTS.md
+
+# planning notes (kept locally only)
+PLAN.md
+REQUIREMENTS.md
+AWS_SETUP.md
+ARCHITECTURE.md
+IMPLEMENTATION.md
+PROGRESS.md

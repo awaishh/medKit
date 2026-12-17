@@ -77,6 +77,3 @@ Shop locations are fixed (South Delhi). The patient's location comes from the br
 Other commands:
 - `npm run chat`: talk to the agent from the terminal
 - `npm run test:e2e`: full order → 3 shops → delivery test across all apps
-
-## Docs
-[PLAN](PLAN.md) · [REQUIREMENTS](REQUIREMENTS.md) · [AWS_SETUP](AWS_SETUP.md) · [ARCHITECTURE](ARCHITECTURE.md) · [IMPLEMENTATION](IMPLEMENTATION.md) · [PROGRESS](PROGRESS.md)
