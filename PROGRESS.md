@@ -1,4 +1,4 @@
-﻿# medKit — Progress
+# medKit — Progress
 
 **Status:** MVP built and tested end to end (2026-12-17). Next: UI walkthrough in the browser, voice test, demo recording.
 

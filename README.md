@@ -55,6 +55,18 @@ npm run dev             # starts all 3 servers + 3 websites
 
 Open the three websites in three browser windows (Chrome or Edge for voice).
 
+### Simulating the whole flow
+1. **Window 1, patient:** http://localhost:3000. Allow the microphone and location. The bar under the greeting shows your location and the nearest shop. If you're not in Delhi, click **Use home** (the shops are in South Delhi).
+2. **Window 2, pharmacy:** http://localhost:3001/shop_1 (or http://localhost:3001 for all 3 shops). The **Medicines** tab has 30 medicines with images, prices and stock you can change.
+3. **Window 3, delivery:** http://localhost:3002
+4. In window 1, tap the mic and say *"I need my thyroid medicine"*, then *"yes"*.
+5. In window 2, the order appears with a 60 s countdown. Decline it or let it time out to watch the next nearest shop get it, or accept it.
+6. In window 3, a rider is assigned. Click **Picked up → On the way → Delivered**. Kamla ji hears every step.
+
+Tip for recording: set `SHOP_TIMEOUT_SECONDS=15` in `medkit/server/.env`.
+
+Shop locations are fixed (South Delhi). The patient's location comes from the browser, shops are asked **nearest first**, and delivery time depends on distance. Medicine images are generated with `npm --prefix medShop/web run images`.
+
 Other commands:
 - `npm run chat`: talk to the agent from the terminal
 - `npm run test:e2e`: full order → 3 shops → delivery test across all apps

@@ -37,16 +37,26 @@ await sleep(300);
 const order = await call(`${KIT}/api/orders`, { items: [{ medicineId: med.medicineId, quantity: 1 }] });
 console.log("order:", order.orderId);
 
-const answer = { shop_1: { inStock: true, canDeliver: false }, shop_2: { inStock: false, canDeliver: true }, shop_3: { inStock: true, canDeliver: true } };
-for (const shopId of ["shop_1", "shop_2", "shop_3"]) {
-  const requestId = `${order.orderId}__${shopId}`;
-  for (let i = 0; i < 40; i++) {               // wait until medShop received the request
-    const reqs = await call(`${SHOP}/api/shops/${shopId}/requests`);
-    if (reqs.some((r) => r.requestId === requestId && r.state === "PENDING")) break;
-    await sleep(250);
+// Shops are asked nearest-first, so answer whichever shop currently has the request.
+const answers = [{ inStock: true, canDeliver: false }, { inStock: false, canDeliver: true }, { inStock: true, canDeliver: true }];
+const shopIds = (await call(`${SHOP}/api/shops`)).map((s) => s.shopId);
+const asked = new Set();
+for (const answer of answers) {
+  let pending;
+  for (let i = 0; i < 40 && !pending; i++) {    // wait until a new shop received the request
+    for (const shopId of shopIds) {
+      if (asked.has(shopId)) continue;
+      const reqs = await call(`${SHOP}/api/shops/${shopId}/requests`);
+      pending = reqs.find((r) => r.orderId === order.orderId && r.state === "PENDING");
+      if (pending) break;
+    }
+    if (!pending) await sleep(250);
   }
-  const r = await call(`${SHOP}/api/requests/${requestId}/respond`, answer[shopId]);
-  console.log(`  🏪 ${shopId} answered ${JSON.stringify(answer[shopId])} -> ${r.state}`);
+  if (!pending) throw new Error("no shop received the request");
+  asked.add(pending.shopId);
+  const r = await call(`${SHOP}/api/requests/${pending.requestId}/respond`, answer);
+  const pics = r.items.filter((it) => it.imageUrl).length;
+  console.log(`  🏪 ${pending.shopId} (${pending.distanceKm} km) answered ${JSON.stringify(answer)} -> ${r.state} | total ₹${r.total}, ${pics} image(s)`);
 }
 
 // Rider flow in medBook
@@ -66,8 +76,9 @@ await sleep(800);
 
 const final = await call(`${KIT}/api/orders/${order.orderId}`);
 const attempts = final.attempts.map((a) => a.outcome).join(",");
-console.log(`\nmedKit order: ${final.status} | shop ${final.confirmedShopName} | attempts ${attempts} | delivery ${final.delivery?.status}`);
-const ok = final.status === "DELIVERED" && attempts === "NO_DELIVERY,OUT_OF_STOCK,ACCEPTED" && updates.some((u) => u.status === "DELIVERED");
+console.log(`\nmedKit order: ${final.status} | shop ${final.confirmedShopName} | total ₹${final.total} | attempts ${attempts} | delivery ${final.delivery?.status}`);
+const ok = final.status === "DELIVERED" && attempts === "NO_DELIVERY,OUT_OF_STOCK,ACCEPTED"
+  && updates.some((u) => u.status === "DELIVERED") && final.total > 0 && final.items.every((it) => it.imageUrl);
 console.log(ok ? "\n✅ END-TO-END TEST PASSED" : "\n❌ END-TO-END TEST FAILED");
 sock.close();
 process.exit(ok ? 0 : 1);
