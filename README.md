@@ -55,8 +55,14 @@ npm run dev             # starts all 3 servers + 3 websites
 
 Open the three websites in three browser windows (Chrome or Edge for voice).
 
+### Patient features (medKit website)
+- **Sign up / log in** with name, mobile number and a PIN. Demo account: **9000000001 / PIN 1234**.
+- **Profile**: age, sex, blood group, address, allergies, conditions and emergency contact (not asked at sign-up; required fields are marked `*`).
+- **QR medical card**: a QR code on the profile opens a public emergency card (no address, no login data) with call buttons. You can download it, share it, or make a new one (the old QR stops working). To scan from a phone, open the site via the laptop's Wi-Fi address (`http://192.168.x.x:3000`).
+- **Where does it hurt?**: a 3D skeleton you can rotate. Tap a body part, choose a symptom and how bad it is (1–10), and type or say "I am having pain…". It's saved for the family and doctor; serious cases show call buttons for 112 and the emergency contact.
+
 ### Simulating the whole flow
-1. **Window 1, patient:** http://localhost:3000. Allow the microphone and location. The bar under the greeting shows your location and the nearest shop. If you're not in Delhi, click **Use home** (the shops are in South Delhi).
+1. **Window 1, patient:** http://localhost:3000. Log in (9000000001 / 1234), then allow the microphone and location. The bar under the greeting shows your location and the nearest shop. If you're not in Delhi, click **Use home** (the shops are in South Delhi).
 2. **Window 2, pharmacy:** http://localhost:3001/shop_1 (or http://localhost:3001 for all 3 shops). The **Medicines** tab has 30 medicines with images, prices and stock you can change.
 3. **Window 3, delivery:** http://localhost:3002
 4. In window 1, tap the mic and say *"I need my thyroid medicine"*, then *"yes"*.

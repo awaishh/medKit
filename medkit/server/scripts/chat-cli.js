@@ -7,11 +7,19 @@ import { config } from "../src/config.js";
 const base = `http://localhost:${config.port}`;
 const sessionId = `cli_${Date.now()}`;
 
+// Log in as the demo patient
+const login = await fetch(`${base}/api/auth/login`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ phone: config.demoPhone, password: config.demoPin }),
+}).then((r) => r.json());
+if (!login.token) throw new Error(`Login failed: ${login.error}`);
+
 async function ask(text) {
   const t0 = Date.now();
   const r = await fetch(`${base}/api/chat`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${login.token}` },
     body: JSON.stringify({ sessionId, text }),
   });
   const d = await r.json();

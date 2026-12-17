@@ -39,7 +39,7 @@ const LAY_TERMS = [
   [/diabet|sugar|glucose|metformin/i, "sugar, blood sugar, diabetes, madhumeh"],
   [/pressure|hypertens|\bbp\b|amlodipine|telmisartan|losartan/i, "BP, high blood pressure, heart, hypertension"],
   [/thyroid|levothyrox|thyronorm|eltroxin/i, "thyroid, thyroid tablet, hypothyroidism"],
-  [/calcium|vitamin d|bone|shelcal/i, "calcium, bones, vitamin D, joint pain supplement"],
+  [/calcium|vitamin d|bone|shelcal/i, "calcium, vitamin D supplement"],
   [/cholesterol|statin/i, "cholesterol, heart, lipid"],
   [/pain|paracetamol|ibuprofen/i, "pain, fever, body ache"],
   [/acid|gastric|pantoprazole|omeprazole/i, "acidity, gas, stomach"],

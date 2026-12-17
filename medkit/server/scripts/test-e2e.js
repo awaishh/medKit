@@ -10,14 +10,21 @@ const SHOP = config.medshopUrl;
 const BOOK = config.medbookUrl;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+let token = "";
 async function call(url, body, method = body ? "POST" : "GET") {
-  const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const headers = { "Content-Type": "application/json", ...(token && url.startsWith(KIT) ? { Authorization: `Bearer ${token}` } : {}) };
+  const r = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`${method} ${url} -> ${r.status} ${d.error || ""}`);
   return d;
 }
 
 const health = await call(`${KIT}/api/health`);
+const login = await call(`${KIT}/api/auth/login`, { phone: config.demoPhone, password: config.demoPin });
+token = login.token;
+const me = login.user;
+console.log(`logged in as ${me.name}`);
+await call(`${KIT}/api/me/location`, { source: "demo" });
 console.log("medKit health:", JSON.stringify(health.partners));
 if (!health.partners.medShop || !health.partners.medBook) throw new Error("medShop / medBook not running");
 
@@ -30,7 +37,7 @@ console.log(`medicine: ${med.name} ${med.strength} (${med.medicineId})`);
 const updates = [];
 const sock = io(KIT, { transports: ["websocket"] });
 await new Promise((r) => sock.on("connect", r));
-sock.emit("join", { room: `user:${config.demoUserId}` });
+sock.emit("join", { room: `user:${me.userId}`, token });
 sock.on("order:update", (u) => { updates.push(u); console.log(`  👵 [${u.status}] ${u.message}`); });
 await sleep(300);
 

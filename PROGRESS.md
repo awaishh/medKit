@@ -18,6 +18,10 @@ AI runs locally on Ollama (RTX 3050 6 GB, models on `D:\ollama\models`); Gemini 
 - [x] Polly voice (English + Hindi), browser speech input
 - [x] `npm run test:e2e`: order → shop 1 no delivery → shop 2 out of stock → shop 3 accepts → delivered ✅
 
+- [x] medShop catalogue: 30 medicines with generated pack images, prices and stock; fixed shop locations; nearest shop first from the browser location
+- [x] Accounts: sign up / log in (scrypt + signed tokens), profile page with required fields, QR emergency medical card (public, resettable link), 3D skeleton "Where does it hurt?" symptom log
+- [x] UI walkthrough in headless Edge (sign up → profile → QR card → 3D body click → symptom → patient page): no errors
+
 ## Next
 - [ ] Click through all three websites together in the browser; test voice with a microphone
 - [ ] Gemini key: re-add to `medkit/server/.env` (it was lost when the file was rebuilt)
