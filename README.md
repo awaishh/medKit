@@ -45,7 +45,7 @@ flowchart LR
 
 ### Prescription pipeline
 1. The image is stored in **Amazon S3**.
-2. `qwen3-vl:4b` performs OCR on the photo.
+2. `qwen3-vl:4b-instruct` performs OCR on the photo.
 3. `qwen3:4b-instruct` converts the text into structured JSON (medicines, doctor, date, confidence).
 4. Each medicine is embedded with `nomic-embed-text` and stored in **Amazon DynamoDB**.
 
@@ -57,7 +57,7 @@ For every user message, the most relevant medicines are retrieved (cosine simila
 **Patient app (medKit)**
 - Voice conversation in English or Hindi: browser speech recognition for input, Amazon Polly (neural voice) for output, with a text fallback
 - Answers cite the doctor and date; the assistant never states a dose that isn't in a prescription
-- Order tracking with prices, product images and spoken status updates
+- Order tracking with prices, product images, a live delivery map and spoken status updates
 - Prescription upload with extracted results shown for review
 - Sign up and log in with mobile number and PIN
 - Profile with medical and emergency-contact details; required fields are enforced on the profile page, not at sign-up
@@ -66,22 +66,24 @@ For every user message, the most relevant medicines are retrieved (cosine simila
 - Browser geolocation: pharmacies are contacted nearest first
 
 **Pharmacy portal (medShop)**
+- Quick-commerce style store dashboard: product grid, categories, search and stock steppers
 - Live order requests with a countdown, item images, prices and current stock
 - Accept, out of stock, or can't deliver; optional automatic replies based on stock
 - Catalogue of 30 medicines with generated pack images, prices and editable stock
 
 **Delivery dashboard (medBook)**
 - Automatic assignment of a free rider
-- Status progression: picked up → on the way → delivered, with distance-based ETA and a route link
+- Ride-style dashboard with a live Leaflet map: pickup, drop and the rider moving along the route
+- Status progression: picked up → on the way → delivered, with distance-based ETA, earnings and a navigation link
 
 ## Tech stack
 
 | Layer | Technology |
 |---|---|
-| Front end | Next.js 16, React 19, three.js, Socket.IO client |
+| Front end | Next.js 16, React 19, three.js, Leaflet (OpenStreetMap), Socket.IO client |
 | Back end | Node.js 22, Express 5, Socket.IO |
 | Cloud (AWS, `ap-southeast-2`) | Amazon S3, Amazon DynamoDB, Amazon Polly |
-| AI (local) | Ollama with `qwen3-vl:4b`, `qwen3:4b-instruct`, `nomic-embed-text` |
+| AI (local) | Ollama with `qwen3-vl:4b-instruct`, `qwen3:4b-instruct`, `nomic-embed-text` |
 | AI (optional) | Google Gemini, switchable per task via environment variables |
 
 ## Getting started
@@ -92,7 +94,7 @@ For every user message, the most relevant medicines are retrieved (cosine simila
 - [Ollama](https://ollama.com) with the following models:
   ```bash
   ollama pull qwen3:4b-instruct
-  ollama pull qwen3-vl:4b
+  ollama pull qwen3-vl:4b-instruct
   ollama pull nomic-embed-text
   ```
 - A GPU with about 6 GB of VRAM is recommended for the local models
