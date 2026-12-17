@@ -1,0 +1,227 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { api, USER_ID } from "@/lib/api";
+import { getSocket, joinRoom } from "@/lib/socket";
+import { listenOnce, speak, stopSpeaking, speechSupported } from "@/lib/voice";
+import MedicineCard from "@/components/MedicineCard";
+
+const STATUS_TEXT = {
+  idle: "Tap to speak",
+  listening: "Listening…",
+  thinking: "Thinking…",
+  speaking: "Speaking… (tap to stop)",
+};
+
+const STEP_ICON = {
+  SEARCHING: "🔎", WAITING_SHOP: "⏳", CONFIRMED: "🏪", FAILED: "⚠️",
+  WAITING_RIDER: "⏳", ASSIGNED: "🧑", PICKED_UP: "📦", ON_THE_WAY: "🛵", DELIVERED: "✅",
+};
+const TRACKER_TITLE = {
+  SEARCHING: "🔎 Finding a shop…",
+  WAITING_SHOP: "🔎 Finding a shop…",
+  CONFIRMED: "🏪 Shop confirmed",
+  WAITING_RIDER: "🏪 Shop confirmed",
+  ASSIGNED: "🧑 Delivery partner assigned",
+  PICKED_UP: "📦 Picked up from shop",
+  ON_THE_WAY: "🛵 On the way to you",
+  DELIVERED: "✅ Delivered",
+  FAILED: "⚠️ Could not place order",
+};
+const DONE = new Set(["DELIVERED"]);
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
+
+export default function PatientPage() {
+  const [user, setUser] = useState(null);
+  const [lang, setLang] = useState("en-IN");
+  const [status, setStatus] = useState("idle");
+  const [messages, setMessages] = useState([]);
+  const [cards, setCards] = useState([]);
+  const [order, setOrder] = useState(null);
+  const [input, setInput] = useState("");
+  const [voiceOn, setVoiceOn] = useState(true);
+  const [error, setError] = useState("");
+  const [canListen, setCanListen] = useState(true);
+  const sessionRef = useRef("");
+  const voiceRef = useRef(voiceOn);
+  const langRef = useRef(lang);
+  const bottomRef = useRef(null);
+  voiceRef.current = voiceOn;
+  langRef.current = lang;
+
+  useEffect(() => {
+    sessionRef.current = `web_${Date.now()}`;
+    setCanListen(speechSupported());
+    api(`/api/user?userId=${USER_ID}`).then(setUser).catch((e) => setError(e.message));
+  }, []);
+
+  useEffect(() => {
+    const s = getSocket();
+    joinRoom(`user:${USER_ID}`);
+    const onUpdate = (u) => {
+      setOrder((prev) => {
+        const base = prev && prev.orderId === u.orderId ? prev : { orderId: u.orderId, steps: [], items: u.items };
+        return {
+          ...base,
+          items: u.items || base.items,
+          status: u.status,
+          shopName: u.status === "CONFIRMED" ? u.shopName : base.shopName,
+          riderName: u.riderName ?? base.riderName,
+          etaMins: u.etaMins ?? base.etaMins,
+          timeoutSec: u.timeoutSec ?? base.timeoutSec,
+          steps: [...base.steps, u],
+        };
+      });
+      if (voiceRef.current && u.status !== "WAITING_SHOP") speak(u.message, langRef.current);
+    };
+    s.on("order:update", onUpdate);
+    return () => s.off("order:update", onUpdate);
+  }, []);
+
+  useEffect(() => bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), [messages]);
+
+  async function send(text) {
+    text = text.trim();
+    if (!text) return;
+    setError("");
+    setInput("");
+    setMessages((m) => [...m, { role: "user", text }]);
+    setStatus("thinking");
+    try {
+      const r = await api("/api/chat", {
+        method: "POST",
+        body: JSON.stringify({ sessionId: sessionRef.current, text, lang, userId: USER_ID }),
+      });
+      setMessages((m) => [...m, { role: "assistant", text: r.reply }]);
+      if (r.cards?.length) setCards(r.cards);
+      if (voiceRef.current) {
+        setStatus("speaking");
+        await speak(r.reply, lang);
+      }
+    } catch (e) {
+      setError(e.message);
+    }
+    setStatus("idle");
+  }
+
+  async function onMic() {
+    if (status === "speaking") {
+      stopSpeaking();
+      setStatus("idle");
+      return;
+    }
+    if (status !== "idle") return;
+    setError("");
+    setStatus("listening");
+    try {
+      const heard = await listenOnce(lang);
+      setStatus("idle");
+      await send(heard);
+    } catch (e) {
+      setStatus("idle");
+      setError(e.message);
+    }
+  }
+
+  async function newChat() {
+    stopSpeaking();
+    await api("/api/chat/reset", { method: "POST", body: JSON.stringify({ sessionId: sessionRef.current }) }).catch(() => {});
+    sessionRef.current = `web_${Date.now()}`;
+    setMessages([]);
+    setCards([]);
+    setStatus("idle");
+  }
+
+  const firstName = user?.name?.split(" ")[0];
+  const recent = messages.slice(-6);
+
+  return (
+    <div className="patient">
+      <section className="hello">
+        <div>
+          <h1>{greeting()}{firstName ? `, ${firstName} ji` : ""} ☀️</h1>
+          <p className="sub">It's cold outside. Stay warm, and I'll get your medicines home. ❄️</p>
+        </div>
+        <div className="controls">
+          <div className="seg">
+            <button className={lang === "en-IN" ? "on" : ""} onClick={() => setLang("en-IN")}>English</button>
+            <button className={lang === "hi-IN" ? "on" : ""} onClick={() => setLang("hi-IN")}>हिन्दी</button>
+          </div>
+          <button className="ghost" onClick={() => { if (voiceOn) stopSpeaking(); setVoiceOn(!voiceOn); }}>
+            {voiceOn ? "🔊 Voice on" : "🔇 Voice off"}
+          </button>
+          <button className="ghost" onClick={newChat}>↺ New chat</button>
+        </div>
+      </section>
+
+      <div className="patient-grid">
+        <section className="talk">
+          <button className={`mic mic-${status}`} onClick={onMic} disabled={status === "thinking" || !canListen} aria-label={STATUS_TEXT[status]}>
+            <span className="mic-icon">{status === "speaking" ? "🔊" : status === "thinking" ? "💭" : "🎤"}</span>
+          </button>
+          <div className="mic-label">{canListen ? STATUS_TEXT[status] : "Voice needs Chrome or Edge. Please type below."}</div>
+
+          <div className="chat">
+            {recent.length === 0 && (
+              <div className="hint">
+                Try saying: <b>"I need my thyroid medicine"</b> or <b>"What medicines do I take?"</b>
+              </div>
+            )}
+            {recent.map((m, i) => (
+              <div key={i} className={`bubble ${m.role}`}>
+                <span className="who">{m.role === "user" ? "You" : "medKit"}</span>
+                {m.text}
+              </div>
+            ))}
+            <div ref={bottomRef} />
+          </div>
+
+          <form className="typebox" onSubmit={(e) => { e.preventDefault(); send(input); }}>
+            <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Or type here…" disabled={status === "thinking"} />
+            <button type="submit" disabled={status === "thinking" || !input.trim()}>Send</button>
+          </form>
+          {error && <div className="error">⚠️ {error}</div>}
+        </section>
+
+        <aside className="side">
+          {order && (
+            <div className={`tracker ${DONE.has(order.status) ? "tracker-DELIVERED" : order.status === "FAILED" ? "tracker-FAILED" : ""}`}>
+              <h2>{TRACKER_TITLE[order.status] || "🛵 Your order"}</h2>
+              {order.items && (
+                <div className="tracker-items">
+                  {order.items.map((it) => `${it.name} ${it.strength ?? ""} × ${it.quantity}`).join(", ")}
+                </div>
+              )}
+              {order.shopName && <div className="eta-sub">From {order.shopName}{order.riderName ? ` · rider ${order.riderName}` : ""}</div>}
+              {order.status === "ON_THE_WAY" && order.etaMins && <div className="eta">Arriving in ~{order.etaMins} min</div>}
+              <ol className="steps">
+                {order.steps.map((s, i) => (
+                  <li key={i}>
+                    <span>{s.outcome ? "❌" : STEP_ICON[s.status] || "•"}</span> {s.message}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+
+          {cards.length > 0 && (
+            <div className="cards">
+              <h2>From your prescriptions</h2>
+              {cards.map((m) => <MedicineCard key={m.medicineId} m={m} />)}
+            </div>
+          )}
+
+          {!order && cards.length === 0 && (
+            <div className="empty-side">
+              <div className="big-emoji">💊🏠</div>
+              Ask about any medicine. I'll find it in your prescriptions and order it from a nearby shop.
+            </div>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}
