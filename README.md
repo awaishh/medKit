@@ -80,7 +80,7 @@ For every user message, the most relevant medicines are retrieved (cosine simila
 
 | Layer | Technology |
 |---|---|
-| Front end | Next.js 16, React 19, three.js, Leaflet (OpenStreetMap), Socket.IO client |
+| Front end | Next.js 16, React 19, Tailwind CSS v4, shadcn/ui, Lucide icons, three.js, Leaflet (OpenStreetMap), Socket.IO client |
 | Back end | Node.js 22, Express 5, Socket.IO |
 | Cloud (AWS, `ap-southeast-2`) | Amazon S3, Amazon DynamoDB, Amazon Polly |
 | AI (local) | Ollama with `qwen3-vl:4b-instruct`, `qwen3:4b-instruct`, `nomic-embed-text` |
