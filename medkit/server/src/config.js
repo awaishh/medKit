@@ -1,0 +1,41 @@
+import dotenv from "dotenv";
+import { fileURLToPath } from "url";
+
+// Always load server/.env, no matter which folder the process starts in.
+dotenv.config({ path: fileURLToPath(new URL("../.env", import.meta.url)), quiet: true });
+
+const e = process.env;
+export const config = {
+  region: e.AWS_REGION || "ap-southeast-2",
+  bucket: e.S3_BUCKET,
+  tablePrefix: e.DDB_TABLE_PREFIX || "medkit_",
+
+  llmProvider: e.LLM_PROVIDER || "ollama",
+  ocrProvider: e.OCR_PROVIDER || "ollama",
+  embedProvider: e.EMBED_PROVIDER || "ollama",
+  embedDims: Number(e.EMBED_DIMENSIONS || 768),
+
+  geminiKey: e.GEMINI_API_KEY,
+  geminiChatModel: e.GEMINI_CHAT_MODEL || "gemini-2.5-flash",
+  geminiEmbedModel: e.GEMINI_EMBED_MODEL || "gemini-embedding-001",
+
+  ollamaUrl: e.OLLAMA_URL || "http://localhost:11434",
+  ollamaChatModel: e.OLLAMA_CHAT_MODEL || "qwen3:4b-instruct",
+  ollamaVisionModel: e.OLLAMA_VISION_MODEL || "qwen3-vl:4b",
+  ollamaEmbedModel: e.OLLAMA_EMBED_MODEL || "nomic-embed-text",
+
+  pollyVoice: e.POLLY_VOICE_ID || "Kajal",
+  pollyEngine: e.POLLY_ENGINE || "neural",
+  pollyLang: e.POLLY_LANGUAGE || "en-IN",
+
+  port: Number(e.PORT || 4000),
+  webOrigin: e.WEB_ORIGIN || "http://localhost:3000",
+  publicUrl: e.PUBLIC_URL || `http://localhost:${e.PORT || 4000}`, // partners call our webhooks here
+  medshopUrl: e.MEDSHOP_URL || "http://localhost:4001",
+  medbookUrl: e.MEDBOOK_URL || "http://localhost:4002",
+  shopTimeoutSec: Number(e.SHOP_TIMEOUT_SECONDS || 60),
+  demoUserId: e.DEMO_USER_ID || "user_kamla",
+  ragMinScore: Number(e.RAG_MIN_SCORE || 0.55),
+};
+
+export const table = (name) => `${config.tablePrefix}${name}`;
