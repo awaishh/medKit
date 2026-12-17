@@ -60,7 +60,8 @@ export async function createOrder(userId, items) {
     orderId: `ord_${uuid().slice(0, 8)}`,
     userId,
     patientName: user.name,
-    address: user.address,
+    // delivering to where the patient is now: use that street address when we have one
+    address: user.location?.source === "browser" && user.location.address ? user.location.address : user.address,
     location: user.location?.lat ? user.location : DEMO_LOCATION,
     items,
     status: "SEARCHING",

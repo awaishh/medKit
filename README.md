@@ -72,7 +72,7 @@ For every user message, the most relevant medicines are retrieved (cosine simila
 - Catalogue of 30 medicines with generated pack images, prices and editable stock
 
 **Delivery captain app (medBook)**
-- Mobile-first app in a phone frame, with email + one-time code login
+- Mobile-first app in a phone frame, with email + password login and sign-up
 - On/off duty toggle; new orders are offered to on-duty captains with a 30-second countdown, and a declined or expired offer moves to the next captain
 - Offer card with payout, pickup and drop-off, a countdown ring, an alert sound and swipe-to-accept
 - Turn-by-turn navigation on real roads (OpenStreetMap routing via OSRM): the scooter moves along the route with a live ETA, and its position is streamed to the patient's map in medKit
@@ -147,7 +147,7 @@ npm run dev          # start all three APIs and web apps
 
 Demo accounts:
 - Patient app: email `demo@gmail.com`, password `123456`
-- Captain app: email `captain@gmail.com`, verification code `1234` (codes are shown on screen; no email is sent)
+- Captain app: email `captain@gmail.com`, password `123456`
 
 ## Usage walkthrough
 
@@ -158,7 +158,7 @@ Demo accounts:
 5. In the captain app, log in and swipe **Go on duty** (before or after the order). Swipe to accept the offer and follow the route to the pharmacy (**Skip** fast-forwards the ride). Tick the items, swipe to confirm pickup, ride to the customer and enter the delivery PIN shown in the patient app.
 6. The patient app shows and speaks each step until delivery is complete.
 
-The demo pharmacies are located in South Delhi. If you are elsewhere, choose **Use home** in the patient app to use the demo address. For shorter demos, set `SHOP_TIMEOUT_SECONDS=15`.
+Locations follow the browser. The patient app and the captain app use the device's current location (allow location access when asked). If the patient is more than 8 km from the demo pharmacies, the two pharmacies move to real streets about 0.5 km and 1.4 km away (addresses from OpenStreetMap). With location turned off, everything uses the demo area in South Delhi. For shorter demos, set `SHOP_TIMEOUT_SECONDS=15`.
 
 ## Scripts
 

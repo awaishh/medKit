@@ -12,6 +12,24 @@ import { signUp, logIn, getMe, updateProfile, resetShareId, publicCard, addSympt
 import { chat, resetSession } from "./agent/agent.js";
 import { analyzeSymptom } from "./services/symptomAI.js";
 
+// street address for a point (OpenStreetMap reverse geocoding), cached so we ask once per place
+const addrCache = new Map();
+async function streetAddress(p) {
+  const key = `${p.lat.toFixed(3)},${p.lng.toFixed(3)}`;
+  if (addrCache.has(key)) return addrCache.get(key);
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=${p.lat}&lon=${p.lng}`, {
+      headers: { "User-Agent": "medkit-demo/1.0", "Accept-Language": "en" }, signal: AbortSignal.timeout(6000),
+    });
+    const a = (await r.json()).address || {};
+    const text = [a.house_number && a.road ? `${a.house_number} ${a.road}` : a.road, a.suburb || a.neighbourhood || a.quarter, a.city || a.town || a.village || a.state_district].filter(Boolean).join(", ");
+    if (text) addrCache.set(key, text);
+    return text || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 async function ping(url) {
@@ -79,7 +97,14 @@ export function createApp() {
     const loc = source === "demo" || !Number.isFinite(Number(lat))
       ? { ...DEMO_LOCATION, updatedAt: new Date().toISOString() }
       : { lat: Number(lat), lng: Number(lng), accuracy: Math.round(Number(accuracy) || 0), source: "browser", updatedAt: new Date().toISOString() };
+    if (loc.source === "browser") { const addr = await streetAddress(loc); if (addr) loc.address = addr; }
     await setAttr(table("users"), { userId: req.userId }, "location", loc);
+    // demo pharmacies follow the patient: if none is nearby, medShop moves them close to this location
+    if (loc.source === "browser") {
+      await fetch(`${config.medshopUrl}/api/shops/near`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lat: loc.lat, lng: loc.lng }), signal: AbortSignal.timeout(10000),
+      }).catch(() => {});
+    }
     const shops = await fetch(`${config.medshopUrl}/api/shops`, { signal: AbortSignal.timeout(3000) }).then((r) => r.json()).catch(() => []);
     const nearest = shops
       .filter((s) => s.lat)
