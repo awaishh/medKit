@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { api, fileUrl, longDate, USER_ID } from "@/lib/api";
+import { api, fileUrl, longDate } from "@/lib/api";
 import MedicineCard from "@/components/MedicineCard";
 
 const STEPS = [
@@ -22,7 +22,7 @@ export default function CaregiverPage() {
   const [drag, setDrag] = useState(false);
   const inputRef = useRef(null);
 
-  const load = () => api(`/api/prescriptions?userId=${USER_ID}`).then(setList).catch((e) => setError(e.message));
+  const load = () => api("/api/prescriptions").then(setList).catch((e) => setError(e.message));
 
   useEffect(() => {
     load();
@@ -52,7 +52,7 @@ export default function CaregiverPage() {
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const r = await api(`/api/prescriptions?userId=${USER_ID}`, { method: "POST", body: fd });
+      const r = await api("/api/prescriptions", { method: "POST", body: fd });
       setResult(r);
       load();
     } catch (e) {

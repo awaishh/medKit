@@ -1,5 +1,7 @@
 import Link from "next/link";
 import "./globals.css";
+import { AuthProvider } from "@/lib/auth";
+import Nav from "@/components/Nav";
 
 export const metadata = {
   title: "medKit: medicines from home, this winter",
@@ -10,14 +12,13 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <body>
-        <header className="topbar">
-          <Link href="/" className="brand">🩺 medKit</Link>
-          <nav>
-            <Link href="/">👵 Patient</Link>
-            <Link href="/caregiver">🧑‍⚕️ Caregiver</Link>
-          </nav>
-        </header>
-        <main>{children}</main>
+        <AuthProvider>
+          <header className="topbar">
+            <Link href="/" className="brand">🩺 medKit</Link>
+            <Nav />
+          </header>
+          <main>{children}</main>
+        </AuthProvider>
       </body>
     </html>
   );

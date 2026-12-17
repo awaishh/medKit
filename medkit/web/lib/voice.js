@@ -1,4 +1,4 @@
-import { API } from "./api";
+import { API, getToken } from "./api";
 
 // ---------- Speech to text (browser, Chrome / Edge) ----------
 export const speechSupported = () =>
@@ -46,7 +46,7 @@ async function play(text, lang) {
   try {
     const r = await fetch(`${API}/api/tts`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
       body: JSON.stringify({ text, lang }),
     });
     if (!r.ok) throw new Error("polly failed");

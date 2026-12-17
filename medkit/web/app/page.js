@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { api, USER_ID } from "@/lib/api";
+import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import Link from "next/link";
 import { getSocket, joinRoom } from "@/lib/socket";
 import { listenOnce, speak, stopSpeaking, speechSupported } from "@/lib/voice";
 import MedicineCard from "@/components/MedicineCard";
@@ -35,7 +37,7 @@ function greeting() {
 }
 
 export default function PatientPage() {
-  const [user, setUser] = useState(null);
+  const { user } = useAuth();
   const [lang, setLang] = useState("en-IN");
   const [status, setStatus] = useState("idle");
   const [messages, setMessages] = useState([]);
@@ -56,7 +58,7 @@ export default function PatientPage() {
 
   async function saveLocation(body) {
     try {
-      const r = await api("/api/user/location", { method: "POST", body: JSON.stringify({ ...body, userId: USER_ID }) });
+      const r = await api("/api/me/location", { method: "POST", body: JSON.stringify(body) });
       setLoc(r);
     } catch (e) {
       setLocMsg(e.message);
@@ -84,14 +86,13 @@ export default function PatientPage() {
   useEffect(() => {
     sessionRef.current = `web_${Date.now()}`;
     setCanListen(speechSupported());
-    api(`/api/user?userId=${USER_ID}`).then(setUser).catch((e) => setError(e.message));
     locateMe();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     const s = getSocket();
-    joinRoom(`user:${USER_ID}`);
+    joinRoom(`user:${user.userId}`);
     const onUpdate = (u) => {
       setOrder((prev) => {
         const base = prev && prev.orderId === u.orderId ? prev : { orderId: u.orderId, steps: [], items: u.items };
@@ -113,7 +114,9 @@ export default function PatientPage() {
     return () => s.off("order:update", onUpdate);
   }, []);
 
-  useEffect(() => bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), [messages]);
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); // newer browsers return a Promise here
+  }, [messages]);
 
   async function send(text) {
     text = text.trim();
@@ -125,7 +128,7 @@ export default function PatientPage() {
     try {
       const r = await api("/api/chat", {
         method: "POST",
-        body: JSON.stringify({ sessionId: sessionRef.current, text, lang, userId: USER_ID }),
+        body: JSON.stringify({ sessionId: sessionRef.current, text, lang }),
       });
       setMessages((m) => [...m, { role: "assistant", text: r.reply }]);
       if (r.cards?.length) setCards(r.cards);
@@ -231,6 +234,12 @@ export default function PatientPage() {
             <button type="submit" disabled={status === "thinking" || !input.trim()}>Send</button>
           </form>
           {error && <div className="error">⚠️ {error}</div>}
+          <Link href="/body" className="hurt-btn">🦴 Feeling pain? Show me where it hurts</Link>
+          {!user.profileComplete && (
+            <div className="hint" style={{ marginTop: 12 }}>
+              👤 Your profile is not complete. <Link href="/profile">Add your age, address and emergency contact</Link>.
+            </div>
+          )}
         </section>
 
         <aside className="side">

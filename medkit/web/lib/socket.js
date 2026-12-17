@@ -1,5 +1,5 @@
 import { io } from "socket.io-client";
-import { API } from "./api";
+import { API, getToken } from "./api";
 
 let socket;
 const rooms = new Set();
@@ -7,8 +7,8 @@ const rooms = new Set();
 export function getSocket() {
   if (!socket) {
     socket = io(API, { transports: ["websocket", "polling"] });
-    // Re-join rooms after every (re)connect.
-    socket.on("connect", () => rooms.forEach((room) => socket.emit("join", { room })));
+    // Re-join rooms after every (re)connect. Joining your own room needs your login token.
+    socket.on("connect", () => rooms.forEach((room) => socket.emit("join", { room, token: getToken() })));
   }
   return socket;
 }
@@ -16,5 +16,5 @@ export function getSocket() {
 export function joinRoom(room) {
   rooms.add(room);
   const s = getSocket();
-  if (s.connected) s.emit("join", { room });
+  if (s.connected) s.emit("join", { room, token: getToken() });
 }
