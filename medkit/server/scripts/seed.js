@@ -1,6 +1,6 @@
-// Seeds the demo patient with a login (mobile 9000000001, PIN 1234) and a full profile.
+// Seeds the demo patient with an email login (demo@gmail.com / 123456) and a full profile.
 // (Shops live in medShop, riders in medBook.)
-import { putItem, getItem } from "../src/db/repo.js";
+import { putItem, getItem, deleteItem } from "../src/db/repo.js";
 import { config, table } from "../src/config.js";
 import { hashPassword, newShareId } from "../src/auth.js";
 
@@ -11,7 +11,8 @@ const user = {
   ...(existing || {}),
   userId: config.demoUserId,
   name: "Kamla Devi",
-  phone: config.demoPhone,
+  email: config.demoEmail,
+  phone: "9000000001",
   age: 72,
   sex: "Female",
   bloodGroup: "B+",
@@ -29,6 +30,7 @@ const user = {
 };
 
 await putItem(table("users"), user);
-await putItem(table("logins"), { loginKey: `phone:${config.demoPhone}`, userId: user.userId, passwordHash: hashPassword(config.demoPin) });
+await putItem(table("logins"), { loginKey: `email:${config.demoEmail}`, userId: user.userId, passwordHash: hashPassword(config.demoPassword) });
 await putItem(table("logins"), { loginKey: `share:${shareId}`, userId: user.userId });
-console.log(`✅ user ${user.name}: log in with ${config.demoPhone} / PIN ${config.demoPin}`);
+await deleteItem(table("logins"), { loginKey: "phone:9000000001" }); // old phone-based login
+console.log(`✅ user ${user.name}: log in with ${config.demoEmail} / ${config.demoPassword}`);

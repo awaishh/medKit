@@ -10,6 +10,7 @@ import { speak } from "./services/tts.js";
 import { getOrder, latestOrder, createOrder, resolveItems, handleShopResponse, handleDeliveryUpdate, DEMO_LOCATION, distanceKm } from "./services/orders.js";
 import { signUp, logIn, getMe, updateProfile, resetShareId, publicCard, addSymptom, listSymptoms, deleteSymptom } from "./services/accounts.js";
 import { chat, resetSession } from "./agent/agent.js";
+import { analyzeSymptom } from "./services/symptomAI.js";
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
@@ -89,6 +90,13 @@ export function createApp() {
   // Symptoms (3D body map)
   app.get("/api/symptoms", async (req, res) => res.json(await listSymptoms(req.userId)));
   app.post("/api/symptoms", async (req, res) => res.json(await addSymptom(req.userId, req.body || {})));
+  // AI body check: save the report and map it to a likely condition + medicine suggestions
+  app.post("/api/symptoms/analyze", async (req, res) => {
+    const body = req.body || {};
+    const user = await getMe(req.userId);
+    const [saved, analysis] = await Promise.all([addSymptom(req.userId, body), analyzeSymptom(req.userId, user, body)]);
+    res.json({ symptom: saved, analysis });
+  });
   app.delete("/api/symptoms/:symptomId", async (req, res) => {
     await deleteSymptom(req.userId, req.params.symptomId);
     res.json({ ok: true });

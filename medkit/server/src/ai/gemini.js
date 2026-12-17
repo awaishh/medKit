@@ -60,3 +60,12 @@ export async function runTurn({ system, messages, tools, executeTool, userText }
   }
   return "Sorry, I got confused. Could you say that again?";
 }
+
+export async function completeJSON(prompt, _schema) {
+  const res = await withRetry(() => ai().models.generateContent({
+    model: config.geminiChatModel,
+    contents: prompt,
+    config: { responseMimeType: "application/json", temperature: 0.1 },
+  }));
+  return parseJson(res.text);
+}

@@ -49,4 +49,5 @@ export function requireAuth(req, res, next) {
 }
 
 export const normalizePhone = (p = "") => String(p).replace(/\D/g, "").slice(-10);
+export const normalizeEmail = (e = "") => String(e).trim().toLowerCase();
 export const newShareId = () => crypto.randomBytes(9).toString("base64url");

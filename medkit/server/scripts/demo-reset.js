@@ -10,7 +10,8 @@ const userId = config.demoUserId;
 for (const rx of await queryByUser(table("prescriptions"), userId)) await deleteItem(table("prescriptions"), { userId, rxId: rx.rxId });
 for (const m of await queryByUser(table("medicines"), userId)) await deleteItem(table("medicines"), { userId, medicineId: m.medicineId });
 for (const o of (await scanAll(table("orders"))).filter((o) => o.userId === userId)) await deleteItem(table("orders"), { orderId: o.orderId });
-console.log("🧹 cleared prescriptions, medicines and orders");
+for (const s of await queryByUser(table("symptoms"), userId)) await deleteItem(table("symptoms"), { userId, symptomId: s.symptomId });
+console.log("🧹 cleared prescriptions, medicines, orders and symptoms");
 
 if (process.argv.includes("--ingest")) {
   for (const name of ["rx_old.png", "rx_latest.png"]) {

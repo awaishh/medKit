@@ -89,3 +89,23 @@ export async function runTurn({ system, messages, tools, executeTool, userText }
   }
   return "Sorry, I got confused. Could you say that again?";
 }
+
+/** One-shot JSON answer from the chat model. Pass a JSON schema to have Ollama enforce it while generating. */
+export async function completeJSON(prompt, schema) {
+  let lastErr;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const r = await post("/api/chat", {
+      model: config.ollamaChatModel,
+      stream: false,
+      format: schema || "json",
+      options: { temperature: attempt ? 0 : 0.1, num_ctx: 8192 },
+      messages: [{ role: "user", content: prompt }],
+    });
+    try {
+      return parseJson(r.message?.content);
+    } catch (e) {
+      lastErr = e; // retry once
+    }
+  }
+  throw lastErr;
+}

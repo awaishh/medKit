@@ -20,7 +20,7 @@ async function call(url, body, method = body ? "POST" : "GET") {
 }
 
 const health = await call(`${KIT}/api/health`);
-const login = await call(`${KIT}/api/auth/login`, { phone: config.demoPhone, password: config.demoPin });
+const login = await call(`${KIT}/api/auth/login`, { email: config.demoEmail, password: config.demoPassword });
 token = login.token;
 const me = login.user;
 console.log(`logged in as ${me.name}`);

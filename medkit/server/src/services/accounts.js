@@ -2,14 +2,14 @@
 import { v4 as uuid } from "uuid";
 import { table } from "../config.js";
 import { putItem, getItem, deleteItem, queryByUser } from "../db/repo.js";
-import { hashPassword, verifyPassword, signToken, normalizePhone, newShareId } from "../auth.js";
+import { hashPassword, verifyPassword, signToken, normalizePhone, normalizeEmail, newShareId } from "../auth.js";
 import { listCurrentMedicines } from "./rag.js";
 
 const T = { users: table("users"), logins: table("logins"), symptoms: table("symptoms") };
 
 // Filled on the profile page (not at sign-up). REQUIRED ones are needed for a complete profile.
 export const PROFILE_FIELDS = [
-  "name", "age", "sex", "bloodGroup", "address", "allergies", "conditions",
+  "name", "phone", "age", "sex", "bloodGroup", "address", "allergies", "conditions",
   "emergencyContactName", "emergencyContactPhone", "caregiverName", "caregiverPhone",
   "doctorName", "language",
 ];
@@ -26,30 +26,29 @@ export function publicUser(u) {
   return { ...rest, profileComplete: missing.length === 0, missingFields: missing };
 }
 
-export async function signUp({ name, phone, password }) {
+export async function signUp({ name, email, password }) {
   name = String(name || "").trim();
-  const p = normalizePhone(phone);
+  const e = normalizeEmail(email);
   if (name.length < 2) throw httpError(400, "Please enter your name");
-  if (p.length !== 10) throw httpError(400, "Please enter a 10-digit mobile number");
-  if (String(password || "").length < 4) throw httpError(400, "PIN / password must be at least 4 characters");
-  if (await getItem(T.logins, { loginKey: `phone:${p}` })) throw httpError(409, "This mobile number is already registered. Please log in.");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw httpError(400, "Please enter a valid email address");
+  if (String(password || "").length < 6) throw httpError(400, "Password must be at least 6 characters");
+  if (await getItem(T.logins, { loginKey: `email:${e}` })) throw httpError(409, "This email is already registered. Please log in.");
 
   const userId = `user_${uuid().slice(0, 8)}`;
   const shareId = newShareId();
-  const user = { userId, name, phone: p, language: "en-IN", shareId, createdAt: new Date().toISOString() };
+  const user = { userId, name, email: e, language: "en-IN", shareId, createdAt: new Date().toISOString() };
   await putItem(T.users, user);
-  await putItem(T.logins, { loginKey: `phone:${p}`, userId, passwordHash: hashPassword(password) });
+  await putItem(T.logins, { loginKey: `email:${e}`, userId, passwordHash: hashPassword(password) });
   await putItem(T.logins, { loginKey: `share:${shareId}`, userId });
   return { token: signToken(userId), user: publicUser(user) };
 }
 
-export async function logIn({ phone, password }) {
-  const login = await getItem(T.logins, { loginKey: `phone:${normalizePhone(phone)}` });
-  if (!login || !verifyPassword(password, login.passwordHash)) throw httpError(401, "Wrong mobile number or PIN");
+export async function logIn({ email, password }) {
+  const login = await getItem(T.logins, { loginKey: `email:${normalizeEmail(email)}` });
+  if (!login || !verifyPassword(password, login.passwordHash)) throw httpError(401, "Wrong email or password");
   const user = await getItem(T.users, { userId: login.userId });
   return { token: signToken(login.userId), user: publicUser(user) };
 }
-
 export const getMe = async (userId) => publicUser(await getItem(T.users, { userId }));
 
 export async function updateProfile(userId, body = {}) {
@@ -67,8 +66,9 @@ export async function updateProfile(userId, body = {}) {
     }
     if (f === "sex" && !SEX.includes(v)) throw httpError(400, "Please choose Female, Male or Other");
     if (f === "bloodGroup" && !BLOOD.includes(v)) throw httpError(400, "Unknown blood group");
-    if (f.endsWith("Phone") && normalizePhone(v).length !== 10) throw httpError(400, "Phone numbers must have 10 digits");
-    if (f.endsWith("Phone")) v = normalizePhone(v);
+    const isPhone = f === "phone" || f.endsWith("Phone");
+    if (isPhone && normalizePhone(v).length !== 10) throw httpError(400, "Phone numbers must have 10 digits");
+    if (isPhone) v = normalizePhone(v);
     user[f] = v;
   }
   user.updatedAt = new Date().toISOString();

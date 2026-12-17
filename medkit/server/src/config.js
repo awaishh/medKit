@@ -41,8 +41,8 @@ export const config = {
   demoUserId: e.DEMO_USER_ID || "user_kamla",
   ragMinScore: Number(e.RAG_MIN_SCORE || 0.55),
   authSecret: e.AUTH_SECRET || "dev-only-secret",
-  demoPhone: e.DEMO_PHONE || "9000000001",
-  demoPin: e.DEMO_PIN || "1234",
+  demoEmail: e.DEMO_EMAIL || "demo@gmail.com",
+  demoPassword: e.DEMO_PASSWORD || "123456",
 };
 
 export const table = (name) => `${config.tablePrefix}${name}`;

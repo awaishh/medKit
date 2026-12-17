@@ -11,7 +11,7 @@ const sessionId = `cli_${Date.now()}`;
 const login = await fetch(`${base}/api/auth/login`, {
   method: "POST",
   headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ phone: config.demoPhone, password: config.demoPin }),
+  body: JSON.stringify({ email: config.demoEmail, password: config.demoPassword }),
 }).then((r) => r.json());
 if (!login.token) throw new Error(`Login failed: ${login.error}`);
 
