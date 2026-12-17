@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "nodemon --watch src src/index.js",
     "start": "node src/index.js",
-    "setup": "node src/setup.js"
+    "setup": "node src/setup.js",
+    "reset": "node src/reset.js"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1192.0",

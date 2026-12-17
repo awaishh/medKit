@@ -23,7 +23,7 @@ button:disabled { opacity: 0.5; cursor: wait; }
 .brand span { font-weight: 400; font-size: 1rem; opacity: 0.85; margin-left: 6px; }
 .chip { display: inline-block; background: white; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; margin: 2px 4px; color: var(--brand); text-decoration: none; font-weight: 600; }
 
-.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 18px; }
 @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } }
 .single { max-width: 520px; margin: 0 auto; }
 

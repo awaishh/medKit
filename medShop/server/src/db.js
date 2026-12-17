@@ -1,7 +1,7 @@
 import dotenv from "dotenv";
 import { fileURLToPath } from "url";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, PutCommand, GetCommand, ScanCommand } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBDocumentClient, PutCommand, GetCommand, ScanCommand, DeleteCommand } from "@aws-sdk/lib-dynamodb";
 
 dotenv.config({ path: fileURLToPath(new URL("../.env", import.meta.url)), quiet: true });
 
@@ -18,6 +18,7 @@ export const ddb = DynamoDBDocumentClient.from(ddbRaw, { marshallOptions: { remo
 
 export const put = (TableName, Item) => ddb.send(new PutCommand({ TableName, Item }));
 export const get = async (TableName, Key) => (await ddb.send(new GetCommand({ TableName, Key }))).Item;
+export const del = (TableName, Key) => ddb.send(new DeleteCommand({ TableName, Key }));
 export async function scan(TableName) {
   const items = [];
   let ExclusiveStartKey;
