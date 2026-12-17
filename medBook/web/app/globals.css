@@ -1,4 +1,4 @@
-﻿@import "tailwindcss";
+@import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
@@ -127,43 +127,33 @@
     @apply font-sans;
     }
 }
-/* ===== medBook theme (ride app: black + yellow) ===== */
+/* ===== medBook Captain (yellow + black, light map) ===== */
 :root {
   --radius: 0.9rem;
-  --background: #f4f4f2;
-  --foreground: #121212;
-  --card: #ffffff;
-  --card-foreground: #121212;
-  --popover: #ffffff;
-  --popover-foreground: #121212;
-  --primary: #121212;
-  --primary-foreground: #ffd60a;
-  --secondary: #fff6cc;
-  --secondary-foreground: #6b5300;
-  --muted: #f1f1ee;
-  --muted-foreground: #6d6d68;
-  --accent: #ffd60a;
-  --accent-foreground: #121212;
-  --destructive: #e5484d;
-  --border: #e7e7e2;
-  --input: #e2e2dc;
-  --ring: #121212;
-  --brand-yellow: #ffd60a;
-  --success: #12a150;
+  --background: #ffffff;
+  --foreground: #141414;
+  --primary: #141414;
+  --primary-foreground: #ffffff;
+  --border: #e9e9e6;
+  --input: #e4e4e0;
+  --ring: #141414;
+  --brand-yellow: #f8c537;
+  --success: #1f8a4c;
 }
 @theme inline {
   --color-brand-yellow: var(--brand-yellow);
   --color-success: var(--success);
-  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
-  --font-heading: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-roboto), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-roboto-mono), ui-monospace, monospace;
 }
-body { background: var(--background); }
-/* Leaflet markers */
-.mk { width: 36px; height: 36px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(0,0,0,.3); border: 3px solid white; }
-.mk span { transform: rotate(45deg); font-size: 16px; }
-.mk.mk-pickup { background: #12a150; }
-.mk.mk-drop { background: #e5484d; }
-.mk-rider { width: 40px; height: 40px; border-radius: 50%; background: #ffd60a; border: 3px solid #121212; display: flex; align-items: center; justify-content: center; font-size: 20px; box-shadow: 0 0 0 6px rgba(255,214,10,.35); }
-.leaflet-container { font-family: inherit; }
-@keyframes ping-soft { 0% { box-shadow: 0 0 0 0 rgba(255,214,10,.7); } 100% { box-shadow: 0 0 0 26px rgba(255,214,10,0); } }
-.ping-soft { animation: ping-soft 1.4s infinite; }
+body { background: #1f2023; }
+.leaflet-container { font-family: inherit; background: #eeece6; }
+.leaflet-control-attribution { font-size: 9px !important; }
+/* map markers */
+.pin-rider { width: 26px; height: 26px; border-radius: 50%; background: #141414; border: 5px solid #f8c537; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.pin-yellow { width: 26px; height: 26px; border-radius: 50%; background: #f8c537; border: 3px solid #141414; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+.pin-green { width: 24px; height: 24px; border-radius: 50%; background: #1b7a3d; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+@keyframes ping-soft { 0% { box-shadow: 0 0 0 0 rgba(248,197,55,.7); } 100% { box-shadow: 0 0 0 22px rgba(248,197,55,0); } }
+.ping-soft { animation: ping-soft 1.5s infinite; }
+@keyframes slide-up { from { transform: translateY(40px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+.slide-up { animation: slide-up .35s ease-out; }
