@@ -1,53 +1,39 @@
-import { Pill, FileText, CalendarDays, History } from "lucide-react";
+import { Pill, History } from "lucide-react";
 import { longDate } from "@/lib/api";
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
-const CONF = {
-  high: "bg-success/10 text-success border-success/20",
-  medium: "bg-warning/10 text-warning border-warning/20",
-  low: "bg-destructive/10 text-destructive border-destructive/20",
-};
+const CONF = { high: "text-success", medium: "text-warning", low: "text-destructive" };
 
-export default function MedicineCard({ m, showConfidence = false, compact = false }) {
+export default function MedicineCard({ m, showConfidence = false, className }) {
   if (!m) return null;
   return (
-    <div className={cn("rounded-2xl border bg-card p-4 shadow-sm transition hover:shadow-md", compact && "p-3")}>
+    <div className={cn("rounded-xl border border-white/[0.08] bg-[#121212] p-4", className)}>
       <div className="flex items-start gap-3">
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-100 to-indigo-100 text-primary">
-          <Pill className="size-5" />
-        </span>
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-coral/10 text-coral"><Pill className="size-4" /></span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2">
-            <span className="text-lg font-bold">{m.name}</span>
-            {m.strength && <span className="font-semibold text-primary">{m.strength}</span>}
+            <span className="font-semibold text-white">{m.name}</span>
+            {m.strength && <span className="text-sm text-coral">{m.strength}</span>}
+            {showConfidence && m.confidence && <span className={cn("ml-auto font-mono text-[11px] uppercase", CONF[m.confidence])}>{m.confidence}</span>}
           </div>
           {(m.genericName || m.conditionHint) && (
-            <div className="truncate text-sm text-muted-foreground">
-              {m.genericName}{m.conditionHint ? `${m.genericName ? " · " : ""}for ${m.conditionHint}` : ""}
-            </div>
+            <div className="truncate text-xs text-white/45">{[m.genericName, m.conditionHint && `for ${m.conditionHint}`].filter(Boolean).join(" · ")}</div>
           )}
         </div>
-        {showConfidence && m.confidence && <Badge variant="outline" className={cn("capitalize", CONF[m.confidence])}>{m.confidence}</Badge>}
       </div>
-
       {(m.dosage || m.frequency || m.instructions) && (
-        <div className="mt-3 rounded-xl bg-muted/60 px-3 py-2.5">
-          <div className="font-medium">{[m.dosage, m.frequency].filter(Boolean).join(" · ")}</div>
-          {m.instructions && <div className="text-sm font-medium text-primary">{m.instructions}</div>}
+        <div className="mt-3 text-sm text-white/80">
+          {[m.dosage, m.frequency].filter(Boolean).join(" · ")}
+          {m.instructions && <span className="text-white/50"> · {m.instructions}</span>}
         </div>
       )}
-
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-        <span className="flex items-center gap-1.5"><FileText className="size-3.5" /> {m.doctorName || "Doctor"}</span>
-        <span className="flex items-center gap-1.5"><CalendarDays className="size-3.5" /> {longDate(m.prescriptionDate)}</span>
-        {m.durationDays ? <span>{m.durationDays} days</span> : null}
+      <div className="mt-2 font-mono text-[11px] text-white/35">
+        {m.doctorName || "Doctor"} · {longDate(m.prescriptionDate)}{m.durationDays ? ` · ${m.durationDays} days` : ""}
       </div>
-
       {m.previousVersions?.length > 0 && (
-        <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          <History className="mt-0.5 size-4 shrink-0" />
-          <span>Older prescription: {m.previousVersions.map((p) => `${p.strength} (${p.doctorName}, ${longDate(p.prescriptionDate)})`).join(", ")}. Using the latest.</span>
+        <div className="mt-3 flex items-start gap-2 rounded-lg bg-warning/[0.08] px-3 py-2 text-xs text-warning">
+          <History className="mt-px size-3.5 shrink-0" />
+          Older prescription had {m.previousVersions.map((p) => p.strength).join(", ")}. Using the latest.
         </div>
       )}
     </div>

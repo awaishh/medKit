@@ -1,398 +1,252 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import dynamic from "next/dynamic";
-import {
-  Mic, MicOff, Volume2, VolumeX, RotateCcw, Send, MapPin, Navigation, Home, Search, Clock, Store,
-  XCircle, UserCheck, Package, Bike, CheckCircle2, AlertTriangle, Activity, Sparkles, Loader2, Pill, UserRound,
-} from "lucide-react";
-import { api } from "@/lib/api";
+import { ArrowRight, ArrowUpRight, Mic, ScanLine, Store, Bike, QrCode, HeartPulse, ShieldCheck, Languages, Send, Check } from "lucide-react";
 import { useAuth } from "@/lib/auth";
-import { getSocket, joinRoom } from "@/lib/socket";
-import { listenOnce, speak, stopSpeaking, speechSupported } from "@/lib/voice";
-import { riderPosition } from "@/lib/rider";
-import MedicineCard from "@/components/MedicineCard";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Progress } from "@/components/ui/progress";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import Logo from "@/components/Logo";
+import HeroField from "@/components/HeroField";
+import Sketch from "@/components/Sketch";
 import { cn } from "@/lib/utils";
 
-const MapView = dynamic(() => import("@/components/MapView"), {
-  ssr: false,
-  loading: () => <div className="flex h-full items-center justify-center bg-muted text-sm text-muted-foreground">Loading map…</div>,
-});
+const TABS = [
+  {
+    key: "refill",
+    label: "Order a refill",
+    quote: "“I need my thyroid tablet, the one from my last prescription.”",
+    user: "I need my thyroid tablet",
+    reply: (
+      <>In your prescription from <b className="text-white">Dr. S. Sharma</b> dated <b className="text-white">2 November 2026</b>, I found <b className="text-white">Thyronorm 50 mcg</b>, one tablet every morning before breakfast. Shall I order one strip?</>
+    ),
+    side: { title: "Order on the way", rows: [["City Care Pharmacy", "Out of stock"], ["Apollo Medicos", "Accepted · ₹190"], ["Rider Ravi Kumar", "Arriving in 10 min"]] },
+  },
+  {
+    key: "read",
+    label: "Read a prescription",
+    quote: "“Here's a photo of the new prescription my daughter got.”",
+    user: "Uploaded rx_latest.png",
+    reply: (
+      <>Read it. <b className="text-white">Dr. S. Sharma</b>, Life Hospital, 2 Nov 2026: Thyronorm 50 mcg, Metformin 500 mg, Amlodipine 5 mg and Shelcal 500 mg. All four saved with their timings.</>
+    ),
+    side: { title: "Extracted medicines", rows: [["Thyronorm 50 mcg", "once daily (morning)"], ["Metformin 500 mg", "twice daily"], ["Amlodipine 5 mg", "once daily (night)"], ["Shelcal 500 mg", "once daily (afternoon)"]] },
+  },
+  {
+    key: "pain",
+    label: "Report pain",
+    quote: "“My left knee has been hurting since this morning.”",
+    user: "Left knee · pain · 6/10",
+    reply: (
+      <>Noted <b className="text-white">pain in your left knee</b>, level 6. Amit and your doctor can see it on your medical card. If it gets much worse, call 112.</>
+    ),
+    side: { title: "Medical card", rows: [["Blood group", "B+"], ["Allergies", "Sulfa drugs"], ["Recently reported", "Left knee · 6/10"], ["Emergency contact", "Amit (son)"]] },
+  },
+];
 
-const STATUS_TEXT = {
-  idle: "Tap to speak",
-  listening: "Listening…",
-  thinking: "Thinking…",
-  speaking: "Speaking · tap to stop",
-};
+const STEPS = [
+  { n: "01", title: "Upload the prescription", text: "Take a photo. medKit reads the doctor, date and every medicine with its dose and timing." },
+  { n: "02", title: "Just ask", text: "“What do I take for sugar?” Answers come only from your prescriptions, with the doctor and date." },
+  { n: "03", title: "Delivered home", text: "The nearest pharmacy gets 60 seconds to confirm. If it can't, the next one is asked. A rider brings it over." },
+];
 
-const STEP_ICON = {
-  SEARCHING: Search, WAITING_SHOP: Clock, CONFIRMED: Store, FAILED: AlertTriangle,
-  WAITING_RIDER: Clock, ASSIGNED: UserCheck, PICKED_UP: Package, ON_THE_WAY: Bike, DELIVERED: CheckCircle2,
-};
-const TRACKER_TITLE = {
-  SEARCHING: "Finding a pharmacy",
-  WAITING_SHOP: "Finding a pharmacy",
-  CONFIRMED: "Pharmacy confirmed",
-  WAITING_RIDER: "Pharmacy confirmed",
-  ASSIGNED: "Rider assigned",
-  PICKED_UP: "Picked up from pharmacy",
-  ON_THE_WAY: "On the way to you",
-  DELIVERED: "Delivered",
-  FAILED: "Could not place order",
-};
-const STAGES = ["SEARCHING", "CONFIRMED", "ASSIGNED", "PICKED_UP", "ON_THE_WAY", "DELIVERED"];
-const stageIndex = (s) => STAGES.indexOf({ WAITING_SHOP: "SEARCHING", WAITING_RIDER: "CONFIRMED" }[s] || s);
+const FEATURES = [
+  { icon: Mic, title: "Voice first", text: "Speak in English or Hindi. Replies are read aloud in a natural Indian voice." },
+  { icon: ScanLine, title: "Reads handwriting", text: "A vision model turns prescription photos into structured medicines." },
+  { icon: Store, title: "Nearest pharmacy first", text: "Shops are asked one by one, with a timeout, until one confirms stock." },
+  { icon: Bike, title: "Live delivery", text: "Track the rider on a map, with spoken updates at every step." },
+  { icon: QrCode, title: "Medical QR card", text: "Blood group, allergies and current medicines for emergencies." },
+  { icon: HeartPulse, title: "Report symptoms", text: "Point to where it hurts on a body map and note how bad it is." },
+];
 
-function greeting() {
-  const h = new Date().getHours();
-  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
-}
-
-export default function PatientPage() {
-  const { user } = useAuth();
-  const [lang, setLang] = useState("en-IN");
-  const [status, setStatus] = useState("idle");
-  const [messages, setMessages] = useState([]);
-  const [cards, setCards] = useState([]);
-  const [order, setOrder] = useState(null);
-  const [input, setInput] = useState("");
-  const [voiceOn, setVoiceOn] = useState(true);
-  const [error, setError] = useState("");
-  const [canListen, setCanListen] = useState(true);
-  const [now, setNow] = useState(Date.now());
-  const [loc, setLoc] = useState(null); // { location, nearestShops }
-  const [locMsg, setLocMsg] = useState("Finding your location…");
-  const sessionRef = useRef("");
-  const voiceRef = useRef(voiceOn);
-  const langRef = useRef(lang);
-  const bottomRef = useRef(null);
-  voiceRef.current = voiceOn;
-  langRef.current = lang;
-
-  async function saveLocation(body) {
-    try {
-      const r = await api("/api/me/location", { method: "POST", body: JSON.stringify(body) });
-      setLoc(r);
-    } catch (e) {
-      setLocMsg(e.message);
-    }
-  }
-
-  // Shops have fixed locations; the patient's location comes from the browser.
-  function locateMe() {
-    if (!navigator.geolocation) {
-      setLocMsg("This browser can't share location. Using home address.");
-      return saveLocation({ source: "demo" });
-    }
-    setLoc(null);
-    setLocMsg("Finding your location…");
-    navigator.geolocation.getCurrentPosition(
-      (p) => saveLocation({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
-      () => {
-        setLocMsg("Location not allowed. Using home address.");
-        saveLocation({ source: "demo" });
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
-    );
-  }
-
-  useEffect(() => {
-    sessionRef.current = `web_${Date.now()}`;
-    setCanListen(speechSupported());
-    locateMe();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    const s = getSocket();
-    joinRoom(`user:${user.userId}`);
-    const onUpdate = (u) => {
-      setOrder((prev) => {
-        const base = prev && prev.orderId === u.orderId ? prev : { orderId: u.orderId, steps: [], items: u.items };
-        return {
-          ...base,
-          items: u.items || base.items,
-          total: u.total ?? base.total,
-          status: u.status,
-          shopName: u.status === "CONFIRMED" ? u.shopName : base.shopName,
-          riderName: u.riderName ?? base.riderName,
-          shopLocation: u.shopLocation ?? base.shopLocation,
-          homeLocation: u.homeLocation ?? base.homeLocation,
-          statusAt: u.at,
-          etaMins: u.etaMins ?? base.etaMins,
-          timeoutSec: u.timeoutSec ?? base.timeoutSec,
-          steps: [...base.steps, u],
-        };
-      });
-      if (voiceRef.current && u.status !== "WAITING_SHOP") speak(u.message, langRef.current);
-    };
-    s.on("order:update", onUpdate);
-    return () => s.off("order:update", onUpdate);
-  }, []);
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); // newer browsers return a Promise here
-  }, [messages]);
-
-  // tick only while a delivery is moving, to animate the rider on the map
-  const moving = order && ["ASSIGNED", "ON_THE_WAY"].includes(order.status);
-  useEffect(() => {
-    if (!moving) return;
-    const t = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(t);
-  }, [moving]);
-
-  async function send(text) {
-    text = text.trim();
-    if (!text) return;
-    setError("");
-    setInput("");
-    setMessages((m) => [...m, { role: "user", text }]);
-    setStatus("thinking");
-    try {
-      const r = await api("/api/chat", {
-        method: "POST",
-        body: JSON.stringify({ sessionId: sessionRef.current, text, lang }),
-      });
-      setMessages((m) => [...m, { role: "assistant", text: r.reply }]);
-      if (r.cards?.length) setCards(r.cards);
-      if (voiceRef.current) {
-        setStatus("speaking");
-        await speak(r.reply, lang);
-      }
-    } catch (e) {
-      setError(e.message);
-    }
-    setStatus("idle");
-  }
-
-  async function onMic() {
-    if (status === "speaking") {
-      stopSpeaking();
-      setStatus("idle");
-      return;
-    }
-    if (status !== "idle") return;
-    setError("");
-    setStatus("listening");
-    try {
-      const heard = await listenOnce(lang);
-      setStatus("idle");
-      await send(heard);
-    } catch (e) {
-      setStatus("idle");
-      setError(e.message);
-    }
-  }
-
-  async function newChat() {
-    stopSpeaking();
-    await api("/api/chat/reset", { method: "POST", body: JSON.stringify({ sessionId: sessionRef.current }) }).catch(() => {});
-    sessionRef.current = `web_${Date.now()}`;
-    setMessages([]);
-    setCards([]);
-    setStatus("idle");
-  }
-
-  const firstName = user?.name?.split(" ")[0];
-  const recent = messages.slice(-6);
-  const nearest = loc?.nearestShops?.[0];
-
-
-  const stage = order ? stageIndex(order.status) : -1;
-  const failed = order?.status === "FAILED";
-  const delivered = order?.status === "DELIVERED";
+export default function Home() {
+  const { user } = useAuth() || {};
+  const [tab, setTab] = useState(TABS[0].key);
+  const active = TABS.find((t) => t.key === tab);
+  const appHref = user ? "/chat" : "/signup";
 
   return (
-    <div className="mx-auto max-w-7xl px-6 py-8">
-      {/* greeting + controls */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{greeting()}{firstName ? `, ${firstName}` : ""}</h1>
-          <p className="mt-1.5 text-lg text-muted-foreground">Ask about your medicines or order a refill. We'll deliver it to your door.</p>
+    <div className="min-h-screen bg-background">
+      {/* nav */}
+      <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-background/80 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-8 px-6">
+          <Link href="/"><Logo size={30} /></Link>
+          <nav className="ml-auto hidden items-center gap-7 text-[15px] text-white/75 md:flex">
+            <a href="#how" className="hover:text-white">How it works</a>
+            <a href="#features" className="hover:text-white">Features</a>
+            <a href="#safety" className="hover:text-white">Safety</a>
+            <a href="#stack" className="hover:text-white">Built on AWS</a>
+          </nav>
+          <div className="ml-auto flex items-center gap-3 md:ml-0">
+            {!user && <Link href="/login" className="text-[15px] text-white/75 hover:text-white">Log in</Link>}
+            <Link href={appHref} className="rounded-md bg-coral-deep px-4 py-2 font-mono text-sm font-semibold text-white ring-1 ring-coral/50 transition hover:bg-coral hover:text-black">
+              {user ? "Open medKit" : "Get started"}
+            </Link>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Tabs value={lang} onValueChange={setLang}>
-            <TabsList>
-              <TabsTrigger value="en-IN">English</TabsTrigger>
-              <TabsTrigger value="hi-IN">हिन्दी</TabsTrigger>
-            </TabsList>
-          </Tabs>
-          <label className="flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5 text-sm font-medium">
-            {voiceOn ? <Volume2 className="size-4 text-primary" /> : <VolumeX className="size-4 text-muted-foreground" />}
-            Voice
-            <Switch checked={voiceOn} onCheckedChange={(v) => { if (!v) stopSpeaking(); setVoiceOn(v); }} />
-          </label>
-          <Button variant="outline" onClick={newChat}><RotateCcw className="size-4" /> New chat</Button>
+      </header>
+
+      {/* hero */}
+      <section className="relative overflow-hidden">
+        <HeroField className="absolute inset-x-0 top-0 h-[360px]" />
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-[360px] bg-gradient-to-b from-transparent via-transparent to-background" />
+        <div className="relative mx-auto max-w-5xl px-6 pb-20 pt-56 text-center">
+          <h1 className="text-5xl font-bold leading-[1.02] tracking-[-0.035em] text-white sm:text-7xl">
+            Your medicines, <span className="font-serif font-normal italic tracking-normal text-coral">remembered</span>
+            <br />
+            and <Sketch type="underline" strokeWidth={3} padding={2} delay={700}>delivered.</Sketch>
+          </h1>
+          <p className="mx-auto mt-7 max-w-2xl text-xl leading-relaxed text-white/70">
+            medKit reads your prescriptions, answers in plain words and orders from the nearest pharmacy, so elders never have to step out in the cold.
+          </p>
+          <div className="mt-10 flex flex-wrap justify-center gap-4">
+            <Link href={appHref} className="inline-flex items-center gap-2 rounded-md bg-coral-deep px-7 py-4 font-mono text-[15px] font-semibold text-white ring-1 ring-coral/60 transition hover:bg-coral hover:text-black">
+              <Send className="size-4" /> {user ? "Open medKit" : "Start for free"}
+            </Link>
+            <a href="#how" className="inline-flex items-center gap-2 rounded-md px-7 py-4 font-mono text-[15px] font-semibold text-white ring-1 ring-white/20 transition hover:bg-white/5">
+              How does it work?
+            </a>
+          </div>
+          <div className="mt-6 flex flex-wrap justify-center gap-x-6 gap-y-1 text-sm text-white/50">
+            <span>Free demo</span>
+            <span>demo@gmail.com · 123456</span>
+            <span className="underline decoration-white/30 underline-offset-4">Built on AWS</span>
+          </div>
         </div>
-      </div>
+      </section>
 
-      {/* location */}
-      <div className="mt-5 inline-flex flex-wrap items-center gap-2 rounded-full border bg-card py-1.5 pl-3 pr-1.5 text-sm shadow-sm">
-        <MapPin className="size-4 text-primary" />
-        <span className="text-muted-foreground">
-          {loc ? (loc.location.source === "browser" ? `Current location (±${loc.location.accuracy} m)` : `Home · ${user?.address || "Lajpat Nagar, New Delhi"}`) : locMsg}
-        </span>
-        {nearest && (
-          <span>· nearest <b>{nearest.name}</b> <span className="text-muted-foreground">{nearest.distanceKm} km</span></span>
-        )}
-        {nearest && nearest.distanceKm > 25 && <Badge variant="outline" className="border-warning text-warning">Demo shops are in South Delhi</Badge>}
-        <Button size="sm" variant="ghost" className="h-7 rounded-full" onClick={locateMe}><Navigation className="size-3.5" /> My location</Button>
-        <Button size="sm" variant="secondary" className="h-7 rounded-full" onClick={() => saveLocation({ source: "demo" })}><Home className="size-3.5" /> Home</Button>
-      </div>
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1.25fr_1fr]">
-        {/* assistant */}
-        <Card className="overflow-hidden rounded-3xl">
-          <CardContent className="flex flex-col items-center px-6 pb-6 pt-8 sm:px-8">
-            <button
-              onClick={onMic}
-              disabled={status === "thinking" || !canListen}
-              aria-label={STATUS_TEXT[status]}
-              className={cn(
-                "flex size-44 items-center justify-center rounded-full text-white shadow-2xl transition-transform hover:scale-[1.03] disabled:cursor-not-allowed disabled:opacity-70",
-                status === "listening" ? "mic-pulse bg-gradient-to-br from-rose-500 to-red-600" :
-                status === "thinking" ? "animate-pulse bg-gradient-to-br from-amber-400 to-orange-500" :
-                status === "speaking" ? "bg-gradient-to-br from-emerald-500 to-green-600" :
-                "bg-gradient-to-br from-violet-500 to-indigo-600 shadow-violet-500/40"
-              )}
-            >
-              {status === "thinking" ? <Loader2 className="size-16 animate-spin" /> :
-               status === "speaking" ? <Volume2 className="size-16" /> :
-               canListen ? <Mic className="size-16" /> : <MicOff className="size-16" />}
+      {/* tabbed preview */}
+      <section className="mx-auto max-w-6xl px-6 pb-24">
+        <div className="mx-auto flex max-w-2xl border-b border-white/10">
+          {TABS.map((t) => (
+            <button key={t.key} onClick={() => setTab(t.key)}
+              className={cn("flex-1 border-b-2 pb-3 text-lg font-bold transition", tab === t.key ? "border-coral text-white" : "border-transparent text-white/45 hover:text-white/80")}>
+              {t.label}
             </button>
-            <div className="mt-5 text-xl font-semibold">{canListen ? STATUS_TEXT[status] : "Voice needs Chrome or Edge · type below"}</div>
-
-            <div className="mt-6 max-h-[26rem] w-full space-y-3 overflow-y-auto">
-              {recent.length === 0 && (
-                <div className="rounded-2xl bg-muted/70 p-5 text-center text-muted-foreground">
-                  <Sparkles className="mx-auto mb-2 size-5 text-primary" />
-                  Try saying <b className="text-foreground">“I need my thyroid medicine”</b> or <b className="text-foreground">“What medicines do I take?”</b>
-                </div>
-              )}
-              {recent.map((m, i) => (
-                <div key={i} data-role={m.role} className={cn("flex", m.role === "user" ? "justify-end" : "justify-start")}>
-                  <div className={cn(
-                    "max-w-[88%] rounded-2xl px-4 py-3 text-lg leading-relaxed",
-                    m.role === "user" ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md border bg-card shadow-sm"
-                  )}>
-                    {m.role === "assistant" && <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary"><Sparkles className="size-3" /> medKit</div>}
-                    {m.text}
-                  </div>
-                </div>
-              ))}
-              <div ref={bottomRef} />
-            </div>
-
-            <form className="mt-5 flex w-full gap-2" onSubmit={(e) => { e.preventDefault(); send(input); }}>
-              <Input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Or type your question…" disabled={status === "thinking"} className="h-12 rounded-xl text-base" />
-              <Button type="submit" size="icon" className="size-12 rounded-xl" disabled={status === "thinking" || !input.trim()}><Send className="size-5" /></Button>
-            </form>
-            {error && <Alert variant="destructive" className="mt-4"><AlertTriangle className="size-4" /><AlertDescription>{error}</AlertDescription></Alert>}
-
-            <div className="mt-5 flex w-full flex-wrap gap-3">
-              <Button asChild variant="outline" className="h-11 flex-1 rounded-xl border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 hover:text-rose-800">
-                <Link href="/body"><Activity className="size-4" /> Feeling pain? Show where it hurts</Link>
-              </Button>
-              {!user.profileComplete && (
-                <Button asChild variant="outline" className="h-11 flex-1 rounded-xl">
-                  <Link href="/profile"><UserRound className="size-4" /> Complete your profile</Link>
-                </Button>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* tracker + medicines */}
-        <div className="space-y-6">
-          {order && (
-            <Card data-testid="tracker" data-status={order.status} className={cn("overflow-hidden rounded-3xl", delivered && "ring-2 ring-success/40", failed && "ring-2 ring-destructive/40")}>
-              <CardHeader className="pb-3">
-                <div className="flex items-center gap-3">
-                  <span className={cn("flex size-11 items-center justify-center rounded-2xl",
-                    delivered ? "bg-success/15 text-success" : failed ? "bg-destructive/15 text-destructive" : "bg-secondary text-primary")}>
-                    {(() => { const I = STEP_ICON[order.status] || Package; return <I className="size-5" />; })()}
-                  </span>
-                  <div className="flex-1">
-                    <CardTitle className="text-xl">{TRACKER_TITLE[order.status] || "Your order"}</CardTitle>
-                    <CardDescription>
-                      {order.shopName ? `From ${order.shopName}${order.riderName ? ` · rider ${order.riderName}` : ""}` : `Order #${order.orderId.replace("ord_", "").toUpperCase()}`}
-                    </CardDescription>
-                  </div>
-                  {order.status === "ON_THE_WAY" && order.etaMins && <Badge className="bg-success text-white">{order.etaMins} min</Badge>}
-                </div>
-                {!failed && <Progress value={((stage + 1) / STAGES.length) * 100} className="mt-4 h-2" />}
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {order.items && (
-                  <div className="divide-y rounded-2xl border">
-                    {order.items.map((it) => (
-                      <div key={it.medicineId} className="flex items-center gap-3 p-3">
-                        {it.imageUrl ? <img src={it.imageUrl} alt="" className="size-12 rounded-lg bg-muted object-contain" /> : <span className="flex size-12 items-center justify-center rounded-lg bg-muted"><Pill className="size-5 text-muted-foreground" /></span>}
-                        <div className="flex-1 font-semibold">{it.name} {it.strength ?? ""} <span className="font-normal text-muted-foreground">× {it.quantity}</span></div>
-                        {it.price != null && <div className="font-semibold">₹{it.price * it.quantity}</div>}
-                      </div>
-                    ))}
-                    {order.total > 0 && <div className="flex justify-between bg-muted/50 p-3 text-sm"><span className="text-muted-foreground">Total · pay on delivery</span><b>₹{order.total}</b></div>}
-                  </div>
-                )}
-
-                {order.shopLocation && order.homeLocation && (
-                  <div className="h-60 overflow-hidden rounded-2xl border">
-                    <MapView
-                      pickup={{ ...order.shopLocation, label: order.shopName }}
-                      drop={{ ...order.homeLocation, label: "Home" }}
-                      rider={riderPosition({ pickup: order.shopLocation, drop: order.homeLocation, status: order.status, updatedAt: order.statusAt }, now)}
-                    />
-                  </div>
-                )}
-
-                <ol className="relative space-y-4 border-l-2 border-dashed border-border pl-6">
-                  {order.steps.map((s, i) => {
-                    const Icon = s.outcome ? XCircle : STEP_ICON[s.status] || Clock;
-                    const last = i === order.steps.length - 1;
-                    return (
-                      <li key={i} className="relative">
-                        <span className={cn("absolute -left-[35px] flex size-6 items-center justify-center rounded-full border-2 bg-card",
-                          s.outcome ? "border-destructive text-destructive" : last ? "border-primary text-primary" : "border-border text-muted-foreground")}>
-                          <Icon className="size-3.5" />
-                        </span>
-                        <p className={cn("text-[15px] leading-snug", last ? "font-semibold" : "text-muted-foreground")}>{s.message}</p>
-                      </li>
-                    );
-                  })}
-                </ol>
-              </CardContent>
-            </Card>
-          )}
-
-          {cards.length > 0 && (
-            <div className="space-y-3">
-              <h2 className="flex items-center gap-2 text-lg font-semibold"><Pill className="size-5 text-primary" /> From your prescriptions</h2>
-              {cards.map((m) => <MedicineCard key={m.medicineId} m={m} />)}
-            </div>
-          )}
-
-          {!order && cards.length === 0 && (
-            <Card className="rounded-3xl border-dashed">
-              <CardContent className="flex flex-col items-center py-12 text-center">
-                <span className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-secondary text-primary"><Pill className="size-7" /></span>
-                <div className="text-lg font-semibold">Your medicines will appear here</div>
-                <p className="mt-1 max-w-xs text-muted-foreground">Ask about any medicine. medKit finds it in your prescriptions and orders it from a nearby pharmacy.</p>
-              </CardContent>
-            </Card>
-          )}
+          ))}
         </div>
-      </div>
+        <p className="mx-auto mt-10 max-w-3xl text-center font-serif text-3xl italic leading-snug text-white/90">{active.quote}</p>
+
+        <div className="mt-10 overflow-hidden rounded-xl border border-white/10 bg-[#0e0e0e] shadow-2xl shadow-black">
+          <div className="flex items-center gap-2 border-b border-white/[0.07] px-4 py-2.5">
+            <span className="size-2.5 rounded-full bg-white/15" /><span className="size-2.5 rounded-full bg-white/15" /><span className="size-2.5 rounded-full bg-white/15" />
+            <span className="ml-4 text-xs text-white/40">medKit · {active.label}</span>
+          </div>
+          <div className="grid md:grid-cols-[190px_1fr_300px]">
+            <div className="hidden border-r border-white/[0.07] p-3 text-sm md:block">
+              <div className="mb-3"><Logo size={20} /></div>
+              {["Chat", "Prescriptions", "Where it hurts", "Profile"].map((x, i) => (
+                <div key={x} className={cn("rounded-md px-2.5 py-1.5", i === 0 ? "bg-white/[0.07] text-white" : "text-white/45")}>{x}</div>
+              ))}
+            </div>
+            <div className="flex min-h-80 flex-col gap-5 p-6">
+              <div className="ml-auto max-w-sm rounded-2xl bg-[#1c1c1c] px-4 py-2.5 text-[15px] text-white/90">{active.user}</div>
+              <div className="flex gap-3">
+                <img src="/mark.svg" alt="" className="mt-0.5 size-6" />
+                <p className="max-w-lg text-[15px] leading-relaxed text-white/70">{active.reply}</p>
+              </div>
+              <div className="mt-auto flex items-center gap-2 rounded-xl border border-white/10 bg-[#141414] px-4 py-3 text-sm text-white/35">
+                Ask about your medicines… <Mic className="ml-auto size-4" /><span className="flex size-7 items-center justify-center rounded-full bg-coral text-black"><ArrowRight className="size-3.5" /></span>
+              </div>
+            </div>
+            <div className="hidden border-l border-white/[0.07] p-5 md:block">
+              <div className="text-sm font-semibold text-white">{active.side.title}</div>
+              <div className="mt-4 divide-y divide-white/[0.07] text-sm">
+                {active.side.rows.map(([a, b]) => (
+                  <div key={a} className="flex justify-between gap-3 py-2.5"><span className="text-white/50">{a}</span><span className="text-right text-white/85">{b}</span></div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* how it works */}
+      <section id="how" className="border-y border-white/[0.07]">
+        <div className="mx-auto max-w-6xl px-6 py-24">
+          <div className="eyebrow">How it works</div>
+          <h2 className="mt-3 max-w-2xl text-4xl font-bold tracking-tight text-white">From a photo of a prescription to a <Sketch type="circle" padding={8} strokeWidth={2}>strip at the door</Sketch>.</h2>
+          <div className="mt-14 grid border-l border-t border-white/[0.07] md:grid-cols-3">
+            {STEPS.map((s) => (
+              <div key={s.n} className="border-b border-r border-white/[0.07] p-8">
+                <div className="font-mono text-sm text-coral">{s.n}</div>
+                <div className="mt-4 text-xl font-bold text-white">{s.title}</div>
+                <p className="mt-2 leading-relaxed text-white/60">{s.text}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* features */}
+      <section id="features" className="mx-auto max-w-6xl px-6 py-24">
+        <div className="flex items-end justify-between">
+          <div>
+            <div className="eyebrow">What it does</div>
+            <h2 className="mt-3 text-4xl font-bold tracking-tight text-white">Built for people who'd rather <Sketch type="highlight" color="rgba(255,92,57,0.28)" padding={2}>not type</Sketch>.</h2>
+          </div>
+        </div>
+        <div className="mt-12 grid border-l border-t border-white/[0.07] sm:grid-cols-2 lg:grid-cols-3">
+          {FEATURES.map(({ icon: Icon, title, text }) => (
+            <div key={title} className="group border-b border-r border-white/[0.07] p-8 transition hover:bg-white/[0.02]">
+              <Icon className="size-5 text-coral" strokeWidth={1.8} />
+              <div className="mt-5 text-lg font-bold text-white">{title}</div>
+              <p className="mt-2 leading-relaxed text-white/55">{text}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* safety */}
+      <section id="safety" className="border-y border-white/[0.07] bg-[#0d0d0d]">
+        <div className="mx-auto grid max-w-6xl gap-12 px-6 py-24 md:grid-cols-2">
+          <div>
+            <div className="eyebrow">Safety</div>
+            <h2 className="mt-3 text-4xl font-bold tracking-tight text-white">It never <Sketch type="crossed-off" strokeWidth={2}>guesses</Sketch> a dose.</h2>
+            <p className="mt-5 text-lg leading-relaxed text-white/60">
+              Every answer comes from your own prescriptions and names the doctor and the date. Nothing is ordered until you say yes.
+            </p>
+          </div>
+          <ul className="space-y-4 self-center">
+            {[
+              "Answers only from stored prescriptions, with the source",
+              "Asks for a clear “yes” before placing an order",
+              "No medical advice, no dose changes, no substitutes",
+              "Severe symptoms trigger a call-112 prompt",
+              "Medical card hides your address and login",
+            ].map((x) => (
+              <li key={x} className="flex items-start gap-3 text-white/80"><Check className="mt-0.5 size-5 shrink-0 text-coral" /> {x}</li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      {/* stack */}
+      <section id="stack" className="mx-auto max-w-6xl px-6 py-20">
+        <div className="eyebrow">Built on</div>
+        <div className="mt-6 flex flex-wrap gap-x-10 gap-y-4 font-mono text-lg text-white/70">
+          {["Amazon S3", "Amazon DynamoDB", "Amazon Polly", "Qwen3 · Ollama", "OpenStreetMap"].map((x) => <span key={x}>{x}</span>)}
+        </div>
+      </section>
+
+      {/* CTA */}
+      <section className="mx-auto max-w-6xl px-6 pb-24">
+        <div className="dot-grid relative overflow-hidden rounded-2xl border border-white/10 px-8 py-16 text-center">
+          <h2 className="text-4xl font-bold tracking-tight text-white">Stay warm. <span className="font-serif font-normal italic text-coral">We'll</span> bring it over.</h2>
+          <Link href={appHref} className="mt-8 inline-flex items-center gap-2 rounded-md bg-coral-deep px-7 py-4 font-mono font-semibold text-white ring-1 ring-coral/60 transition hover:bg-coral hover:text-black">
+            {user ? "Open medKit" : "Create your account"} <ArrowRight className="size-4" />
+          </Link>
+        </div>
+      </section>
+
+      <footer className="border-t border-white/[0.07]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-3 px-6 py-8 text-sm text-white/40">
+          <Logo size={20} />
+          <span>Winter Hacks · AWS</span>
+          <span className="flex items-center gap-1"><ShieldCheck className="size-3.5" /> Not a substitute for a doctor</span>
+          <span className="flex items-center gap-1"><Languages className="size-3.5" /> English · हिन्दी</span>
+          <a className="ml-auto flex items-center gap-1 hover:text-white/70" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+            Logo: Staff of Aesculapius from Twemoji, CC-BY 4.0 <ArrowUpRight className="size-3.5" />
+          </a>
+        </div>
+      </footer>
     </div>
   );
 }
