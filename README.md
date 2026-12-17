@@ -59,10 +59,10 @@ For every user message, the most relevant medicines are retrieved (cosine simila
 - Answers cite the doctor and date; the assistant never states a dose that isn't in a prescription
 - Order tracking with prices, product images, a live delivery map and spoken status updates
 - Prescription upload with extracted results shown for review
-- Sign up and log in with mobile number and PIN
+- Home page, then email sign-up / log in; a sidebar app with a Perplexity-style chat as the first screen
 - Profile with medical and emergency-contact details; required fields are enforced on the profile page, not at sign-up
 - **QR emergency medical card**: a public, revocable link showing blood group, allergies, conditions, current medicines and emergency contacts (no address or login data)
-- **3D body map**: an interactive skeleton (three.js) for reporting symptoms by body part, type and severity, with emergency prompts for severe symptoms
+- **3D body check**: tap the exact spot on a male or female 3D body; the AI maps it to a likely condition (e.g. headache, knee pain) and suggests medicines from your prescriptions or common over-the-counter options, with emergency prompts for severe symptoms
 - Browser geolocation: pharmacies are contacted nearest first
 
 **Pharmacy portal (medShop)**
@@ -142,11 +142,11 @@ npm run dev          # start all three APIs and web apps
 | Pharmacy 2 | http://localhost:3001/shop_2 |
 | Delivery dashboard | http://localhost:3002 |
 
-Demo account: mobile `9000000001`, PIN `1234`.
+Demo account: email `demo@gmail.com`, password `123456`.
 
 ## Usage walkthrough
 
-1. Open the four URLs above in separate browser windows and log in to the patient app with the demo account. Allow microphone and location access when prompted.
+1. Open the four URLs above in separate browser windows. The patient app starts at a home page; log in with the demo account to reach the chat. Allow microphone and location access when prompted.
 2. In the patient app, say or type "I need my thyroid medicine". The assistant cites the latest prescription and asks for confirmation. Reply "yes".
 3. Pharmacy 1 (nearest) receives the request. Decline it, or let it time out.
 4. Pharmacy 2 receives the request. Accept it.
@@ -200,3 +200,7 @@ samples/     sample prescription images
 - Amazon Bedrock as an additional model provider
 - Hosting in the Mumbai region (`ap-south-1`) for data residency in India
 - Caregiver notifications by SMS
+
+## Credits
+- Logo: Staff of Aesculapius from [Twemoji](https://github.com/jdecked/twemoji), CC-BY 4.0, recoloured.
+- Maps: (c) OpenStreetMap contributors.
