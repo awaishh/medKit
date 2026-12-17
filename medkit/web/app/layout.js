@@ -5,7 +5,7 @@ import { AuthProvider } from "@/lib/auth";
 const roboto = Roboto({ subsets: ["latin"], weight: ["300", "400", "500", "700", "900"], variable: "--font-roboto" });
 const robotoMono = Roboto_Mono({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-roboto-mono" });
 const robotoSerif = Roboto_Serif({ subsets: ["latin"], style: ["italic"], weight: ["400", "500"], variable: "--font-roboto-serif" });
-const caveat = Caveat({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-caveat" });
+const caveat = Caveat({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-caveat" });
 
 export const metadata = {
   title: "medKit · your prescriptions, remembered",
