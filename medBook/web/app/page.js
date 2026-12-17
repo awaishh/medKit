@@ -124,6 +124,27 @@ export default function CaptainApp() {
     setBusy(false);
   }
 
+  // the phone's current location while idle (the map and the next offer start from here)
+  const [gps, setGps] = useState("unknown"); // unknown | on | off
+  const idle = !!me?.riderId && !(job && ACTIVE.includes(job.status));
+  useEffect(() => {
+    if (!idle || !navigator.geolocation) { if (!navigator.geolocation) setGps("off"); return; }
+    const locate = () => navigator.geolocation.getCurrentPosition(
+      async (p) => {
+        setGps("on");
+        try {
+          const r = await api("/api/me/location", { method: "POST", body: JSON.stringify({ lat: p.coords.latitude, lng: p.coords.longitude }) });
+          setMe((m) => ({ ...m, lat: r.lat, lng: r.lng }));
+        } catch {}
+      },
+      () => setGps("off"),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
+    );
+    locate();
+    const t = setInterval(locate, 60000);
+    return () => clearInterval(t);
+  }, [idle, me?.online]);
+
   const leg = job?.status === "ASSIGNED" ? "pickup" : job && ACTIVE.includes(job.status) ? "drop" : null;
   const trip = useTrip(leg ? job : null, leg);
   const offer = job?.status === "OFFERED" ? job : null;
@@ -185,6 +206,9 @@ export default function CaptainApp() {
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <LiveMap {...mapProps} />
         <Toast text={toast} />
+        {gps === "off" && !leg && !done && tab === "home" && (
+          <div className="absolute inset-x-3 top-[86px] z-20 rounded-xl bg-[#141414]/90 px-3 py-2 text-center text-xs text-white">Location is off, so the map shows a demo spot. Allow location for this site to use where you are.</div>
+        )}
 
         {/* home: idle or incoming order */}
         {!leg && !done && tab === "home" && (

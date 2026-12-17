@@ -1,5 +1,6 @@
 // Creates medBook's DynamoDB tables and seeds delivery captains (riders).
-// Demo login: captain@gmail.com, OTP 1234.
+// Demo login: captain@gmail.com / 123456.
+import crypto from "crypto";
 import { CreateTableCommand, waitUntilTableExists } from "@aws-sdk/client-dynamodb";
 import { ddbRaw, put, T } from "./db.js";
 
@@ -32,6 +33,8 @@ const riders = [
   { riderId: "rider_3", name: "Sunita Yadav", email: "sunita@gmail.com", vehicle: "Scooter · DL-5S-9012", phone: "+91-98000-00003", status: "FREE", online: false },
 ];
 for (const r of riders) {
-  await put(T.riders, { ...r, ...BASES[r.riderId] });
+  const salt = crypto.randomBytes(16).toString("hex");
+  const passwordHash = `${salt}:${crypto.scryptSync("123456", salt, 64).toString("hex")}`;
+  await put(T.riders, { ...r, ...BASES[r.riderId], passwordHash });
   console.log("✅ rider", r.name, `<${r.email}>`);
 }

@@ -19,7 +19,6 @@ const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: corsOrigin } });
 
 const OFFER_SECONDS = Number(process.env.OFFER_SECONDS || 30);
-const DEMO_OTP = "1234"; // no email service in the demo: the OTP is shown on screen
 const SECRET = process.env.MEDBOOK_SECRET || "medbook-dev-secret";
 
 // where each captain waits when idle (South Delhi, near the demo pharmacies)
@@ -30,6 +29,12 @@ const BASES = {
 };
 const DEFAULT_BASE = { lat: 28.5803, lng: 77.2262 };
 const riderSpot = (r) => (r?.lat ? { lat: r.lat, lng: r.lng } : BASES[r?.riderId] || DEFAULT_BASE);
+// where the ride to the pharmacy starts: the captain's location, unless that is in another city
+// (e.g. location turned off), then about a kilometre from the pharmacy
+function startFor(r, pickup) {
+  const spot = riderSpot(r);
+  return distanceKm(spot, pickup) > 15 ? { lat: pickup.lat + 0.0078, lng: pickup.lng - 0.0062 } : spot;
+}
 
 // ---------- helpers ----------
 function distanceKm(a, b) {
@@ -66,7 +71,19 @@ async function auth(req, res, next) {
   next();
 }
 const norm = (e = "") => String(e).trim().toLowerCase();
-const publicRider = ({ ...r }) => r;
+const publicRider = (r) => { if (!r) return r; const { passwordHash, ...rest } = r; return rest; }; // never send password hashes
+
+// passwords: scrypt with a random salt
+function hashPassword(pw) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  return `${salt}:${crypto.scryptSync(String(pw), salt, 64).toString("hex")}`;
+}
+function checkPassword(pw, stored = "") {
+  const [salt, hash] = stored.split(":");
+  if (!salt || !hash) return false;
+  const a = crypto.scryptSync(String(pw), salt, 64), b = Buffer.from(hash, "hex");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 
 async function notifyMedKit(job) {
   if (!job.callbackUrl) return;
@@ -112,7 +129,7 @@ async function offerNext(job) {
   job.offeredTo = r.riderId;
   job.offeredAt = Date.now();
   job.offerExpiresAt = job.offeredAt + OFFER_SECONDS * 1000;
-  job.riderStart = riderSpot(r);
+  job.riderStart = startFor(r, job.pickup);
   job.toPickupKm = Math.max(0.3, distanceKm(job.riderStart, job.pickup) || 1.2);
   job.payout = payoutFor(job);
   job.code = job.code || orderCode(job.orderId);
@@ -139,7 +156,7 @@ async function accept(job, rider) {
   rider.status = "BUSY";
   rider.jobId = job.jobId;
   await put(T.riders, rider);
-  io.emit("rider:update", rider);
+  io.emit("rider:update", publicRider(rider));
   Object.assign(job, {
     riderId: rider.riderId, riderName: rider.name, riderVehicle: rider.vehicle, acceptedAt: new Date().toISOString(),
     etaMins: rideMins(job.toPickupKm) + 3 + rideMins(job.distanceKm),
@@ -174,36 +191,35 @@ async function deliver(job) {
     rider.lat = job.drop.lat;
     rider.lng = job.drop.lng;
     await put(T.riders, rider);
-    io.emit("rider:update", rider);
+    io.emit("rider:update", publicRider(rider));
   }
   retryWaiting().catch(() => {});
 }
 
 // ---------- routes ----------
 app.get("/api/health", (_q, res) => res.json({ ok: true, service: "medBook" }));
-app.get("/api/riders", async (_q, res) => res.json((await scan(T.riders)).sort((a, b) => a.riderId.localeCompare(b.riderId))));
+app.get("/api/riders", async (_q, res) => res.json((await scan(T.riders)).map(publicRider).sort((a, b) => a.riderId.localeCompare(b.riderId))));
 app.get("/api/jobs", async (_q, res) => res.json((await scan(T.jobs)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30)));
 
-// rider auth: email + OTP
+// rider auth: email + password
 app.post("/api/auth/signup", async (q, res) => {
-  const { name, email, vehicle } = q.body || {};
+  const { name, email, password, vehicle } = q.body || {};
   const e = norm(email);
   if (String(name || "").trim().length < 2) return res.status(400).json({ error: "Please enter your name" });
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return res.status(400).json({ error: "Please enter a valid email" });
+  if (String(password || "").length < 6) return res.status(400).json({ error: "Password must be at least 6 characters" });
   if ((await scan(T.riders)).some((r) => r.email === e)) return res.status(409).json({ error: "This email is already registered. Please log in." });
-  const rider = { riderId: `rider_${uuid().slice(0, 6)}`, name: String(name).trim(), email: e, vehicle: vehicle || "Scooter", status: "FREE", online: false, createdAt: new Date().toISOString() };
+  const rider = {
+    riderId: `rider_${uuid().slice(0, 6)}`, name: String(name).trim(), email: e, passwordHash: hashPassword(password),
+    vehicle: vehicle ? `Scooter · ${String(vehicle).toUpperCase()}` : "Scooter", status: "FREE", online: false, createdAt: new Date().toISOString(),
+  };
   await put(T.riders, rider);
-  res.json({ ok: true, demoOtp: DEMO_OTP });
+  res.json({ token: tokenFor(rider.riderId), rider: publicRider(rider) });
 });
-app.post("/api/auth/request-otp", async (q, res) => {
-  const e = norm(q.body?.email);
-  if (!(await scan(T.riders)).some((r) => r.email === e)) return res.status(404).json({ error: "No captain account with this email. Please sign up." });
-  res.json({ ok: true, demoOtp: DEMO_OTP });
-});
-app.post("/api/auth/verify", async (q, res) => {
+app.post("/api/auth/login", async (q, res) => {
   const e = norm(q.body?.email);
   const rider = (await scan(T.riders)).find((r) => r.email === e);
-  if (!rider || String(q.body?.otp) !== DEMO_OTP) return res.status(401).json({ error: "Wrong code. Please try again." });
+  if (!rider || !checkPassword(q.body?.password, rider.passwordHash)) return res.status(401).json({ error: "Wrong email or password" });
   res.json({ token: tokenFor(rider.riderId), rider: publicRider(rider) });
 });
 
@@ -216,7 +232,7 @@ app.get("/api/me", auth, async (q, res) => {
   const earnings = jobs.reduce((s, j) => s + (j.payout?.total || 0), 0);
   const onTime = jobs.length ? Math.round((100 * jobs.filter((j) => (j.tripMins || 0) <= (j.promisedMins || 60)).length) / jobs.length) : 100;
   res.json({
-    rider: { ...q.rider, ...riderSpot(q.rider) },
+    rider: publicRider({ ...q.rider, ...riderSpot(q.rider) }),
     today: { earnings, trips: jobs.length, onTime, jobs },
     history: done.slice(0, 50),
     lifetime: { trips: done.length, earnings: done.reduce((s, j) => s + (j.payout?.total || 0), 0) },
@@ -225,9 +241,19 @@ app.get("/api/me", auth, async (q, res) => {
 app.post("/api/me/duty", auth, async (q, res) => {
   q.rider.online = !!q.body?.online;
   await put(T.riders, q.rider);
-  io.emit("rider:update", q.rider);
+  io.emit("rider:update", publicRider(q.rider));
   if (q.rider.online) retryWaiting().catch(() => {});
-  res.json(q.rider);
+  res.json(publicRider(q.rider));
+});
+// the rider app reports the phone's current location while idle
+app.post("/api/me/location", auth, async (q, res) => {
+  const lat = Number(q.body?.lat), lng = Number(q.body?.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return res.status(400).json({ error: "lat, lng required" });
+  if (q.rider.status === "FREE") {
+    Object.assign(q.rider, { lat, lng, locatedAt: new Date().toISOString() });
+    await put(T.riders, q.rider);
+  }
+  res.json(publicRider({ ...q.rider, ...riderSpot(q.rider) }));
 });
 // current offer or active trip for this rider
 app.get("/api/me/job", auth, async (q, res) => {
@@ -349,7 +375,7 @@ app.post("/api/jobs/:jobId/advance", async (q, res) => {
     // nobody on duty: hand it straight to any free captain so scripted demos keep moving
     const r = (await scan(T.riders)).filter((x) => x.status === "FREE").sort((a, b) => a.riderId.localeCompare(b.riderId))[0];
     if (!r) return res.status(409).json({ error: "No free captain" });
-    job.riderStart = riderSpot(r);
+    job.riderStart = startFor(r, job.pickup);
     job.toPickupKm = Math.max(0.3, distanceKm(job.riderStart, job.pickup) || 1.2);
     job.payout = payoutFor(job);
     await accept(job, r);
