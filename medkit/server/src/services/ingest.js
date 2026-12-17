@@ -1,0 +1,135 @@
+import { PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { v4 as uuid } from "uuid";
+import { s3 } from "../aws/clients.js";
+import { config, table } from "../config.js";
+import { readPrescription, embed } from "../ai/index.js";
+import { putItem, queryByUser } from "../db/repo.js";
+
+const EXT = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" };
+
+/** Shrink big phone photos so local vision models stay fast. */
+async function prepareImage(buffer, mimeType) {
+  if (mimeType === "application/pdf") return { buffer, mimeType };
+  try {
+    const sharp = (await import("sharp")).default;
+    const out = await sharp(buffer).rotate()
+      .resize({ width: 1400, height: 1400, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 85 }).toBuffer();
+    return { buffer: out, mimeType: "image/jpeg" };
+  } catch {
+    return { buffer, mimeType };
+  }
+}
+
+function normalizeDate(d) {
+  if (!d || typeof d !== "string") return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+  const m = d.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/); // DD/MM/YYYY
+  if (m) {
+    const y = m[3].length === 2 ? `20${m[3]}` : m[3];
+    return `${y}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  }
+  return null;
+}
+
+const str = (v) => (v === null || v === undefined || v === "" || v === "null" ? undefined : String(v).trim());
+
+// Everyday words elderly patients use for common conditions (helps RAG match "sugar tablet" etc.)
+const LAY_TERMS = [
+  [/diabet|sugar|glucose|metformin/i, "sugar, blood sugar, diabetes, madhumeh"],
+  [/pressure|hypertens|\bbp\b|amlodipine|telmisartan|losartan/i, "BP, high blood pressure, heart, hypertension"],
+  [/thyroid|levothyrox|thyronorm|eltroxin/i, "thyroid, thyroid tablet, hypothyroidism"],
+  [/calcium|vitamin d|bone|shelcal/i, "calcium, bones, vitamin D, joint pain supplement"],
+  [/cholesterol|statin/i, "cholesterol, heart, lipid"],
+  [/pain|paracetamol|ibuprofen/i, "pain, fever, body ache"],
+  [/acid|gastric|pantoprazole|omeprazole/i, "acidity, gas, stomach"],
+];
+
+export function buildSearchText(m) {
+  const about = `${m.name} ${m.genericName || ""} ${m.conditionHint || ""}`;
+  const lay = LAY_TERMS.filter(([re]) => re.test(about)).map(([, words]) => words).join(", ");
+  return [
+    `${m.name}${m.genericName ? ` (${m.genericName})` : ""} ${m.strength || ""} ${m.form || ""}`.trim(),
+    m.conditionHint ? `for ${m.conditionHint}.` : "",
+    lay ? `Also called: ${lay}.` : "",
+    [m.dosage, m.frequency, m.instructions].filter(Boolean).join(", "),
+    `Prescribed by ${m.doctorName || "the doctor"} on ${m.prescriptionDate}.`,
+  ].filter(Boolean).join(" ");
+}
+
+export async function ingestPrescription({ userId, buffer, mimeType }) {
+  if (!EXT[mimeType]) throw new Error(`Unsupported file type ${mimeType}. Use JPG, PNG, WEBP or PDF.`);
+  const fileId = uuid().slice(0, 8);
+  const s3Key = `users/${userId}/rx/${fileId}.${EXT[mimeType]}`;
+
+  // 1. Store the original file in Amazon S3
+  await s3.send(new PutObjectCommand({ Bucket: config.bucket, Key: s3Key, Body: buffer, ContentType: mimeType }));
+
+  // 2. Read it (OCR + structuring) with the vision model
+  const img = await prepareImage(buffer, mimeType);
+  const data = await readPrescription(img.buffer, img.mimeType);
+
+  const date = normalizeDate(data.date) || new Date().toISOString().slice(0, 10);
+  const rxId = `${date}#rx_${fileId}`;
+  const doctorName = str(data.doctorName);
+
+  // 3. Build medicine records + embeddings for RAG
+  const meds = [];
+  const list = Array.isArray(data.medicines) ? data.medicines : [];
+  for (const [i, raw] of list.entries()) {
+    const name = str(raw?.name);
+    if (!name) continue;
+    const m = {
+      userId,
+      medicineId: `med_${fileId}_${i + 1}`,
+      rxId,
+      name,
+      genericName: str(raw.genericName),
+      conditionHint: str(raw.conditionHint),
+      strength: str(raw.strength),
+      form: str(raw.form),
+      dosage: str(raw.dosage),
+      frequency: str(raw.frequency),
+      instructions: str(raw.instructions),
+      durationDays: Number.isFinite(Number(raw.durationDays)) ? Number(raw.durationDays) : undefined,
+      confidence: str(raw.confidence) || "medium",
+      doctorName,
+      prescriptionDate: date,
+    };
+    m.searchText = buildSearchText(m);
+    m.embedding = await embed(m.searchText);
+    m.embedProvider = config.embedProvider;
+    meds.push(m);
+  }
+
+  const status = meds.some((m) => m.confidence === "low") || !meds.length ? "NEEDS_REVIEW" : "PROCESSED";
+  const prescription = {
+    userId, rxId, s3Key, date, doctorName,
+    clinic: str(data.clinic), patientName: str(data.patientName),
+    rawText: str(data.rawText) || "", status,
+    createdAt: new Date().toISOString(),
+  };
+
+  // 4. Save to DynamoDB
+  await putItem(table("prescriptions"), prescription);
+  for (const m of meds) await putItem(table("medicines"), m);
+
+  return { ...prescription, medicines: meds.map(publicMedicine) };
+}
+
+export const publicMedicine = ({ embedding, searchText, userId, ...m }) => m;
+
+export async function listPrescriptions(userId) {
+  const [rxs, meds] = await Promise.all([
+    queryByUser(table("prescriptions"), userId),
+    queryByUser(table("medicines"), userId),
+  ]);
+  return rxs
+    .sort((a, b) => b.rxId.localeCompare(a.rxId))
+    .map((rx) => ({ ...rx, medicines: meds.filter((m) => m.rxId === rx.rxId).map(publicMedicine) }));
+}
+
+export async function getFile(key) {
+  const r = await s3.send(new GetObjectCommand({ Bucket: config.bucket, Key: key }));
+  return { body: Buffer.from(await r.Body.transformToByteArray()), contentType: r.ContentType };
+}
