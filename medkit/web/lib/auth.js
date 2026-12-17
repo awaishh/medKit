@@ -38,7 +38,11 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider value={{ user, setUser, ready, login, logout, refresh }}>
-      {!isPublic && (!ready || !user) ? <div className="loading">Loading…</div> : children}
+      {!isPublic && (!ready || !user) ? (
+        <div className="flex min-h-screen items-center justify-center text-muted-foreground">
+          <span className="size-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+        </div>
+      ) : children}
     </AuthContext.Provider>
   );
 }

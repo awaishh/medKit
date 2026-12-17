@@ -1,23 +1,22 @@
-import Link from "next/link";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/lib/auth";
-import Nav from "@/components/Nav";
+import AppHeader from "@/components/AppHeader";
+
+const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta" });
 
 export const metadata = {
-  title: "medKit: medicines from home, this winter",
+  title: "medKit · Medicines at your doorstep",
   description: "Voice assistant that remembers prescriptions and orders medicines for elderly people.",
-  icons: { icon: "/logo.svg" },
+  icons: { icon: "/icon.svg" },
 };
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
-      <body>
+    <html lang="en" className={jakarta.variable}>
+      <body className="min-h-screen bg-background font-sans text-foreground antialiased">
         <AuthProvider>
-          <header className="topbar">
-            <Link href="/" className="brand"><img src="/logo.svg" alt="" /><span>med<b>Kit</b></span></Link>
-            <Nav />
-          </header>
+          <AppHeader />
           <main>{children}</main>
         </AuthProvider>
       </body>
