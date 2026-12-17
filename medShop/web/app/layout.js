@@ -1,18 +1,19 @@
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { Roboto, Roboto_Mono } from "next/font/google";
 import "./globals.css";
 
-const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta" });
+const roboto = Roboto({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-roboto" });
+const robotoMono = Roboto_Mono({ subsets: ["latin"], weight: ["500"], variable: "--font-roboto-mono" });
 
 export const metadata = {
-  title: "medShop Partner",
-  description: "Receive and fulfil medicine orders from medKit.",
+  title: "medShop Pharmacy",
+  description: "Pharmacy catalogue and owner portal for medKit orders.",
   icons: { icon: "/icon.svg" },
 };
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className={jakarta.variable}>
-      <body className="min-h-screen bg-background font-sans text-foreground antialiased">{children}</body>
+    <html lang="en" className={`${roboto.variable} ${robotoMono.variable}`}>
+      <body className="min-h-screen bg-rx-surface font-sans text-rx-ink antialiased">{children}</body>
     </html>
   );
 }

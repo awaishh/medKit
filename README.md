@@ -22,7 +22,7 @@ The system is three independent services. Each has its own API server, web front
 | Service | Role | API | Web |
 |---|---|---|---|
 | `medkit/` | Patient assistant: voice chat, prescriptions, RAG, profile, ordering engine | `:4000` | `:3000` |
-| `medShop/` | Pharmacy partner portal: order requests, accept/decline, catalogue and stock | `:4001` | `:3001` |
+| `medShop/` | Pharmacy website: public medicine catalogue and owner portal (order checklist, stock) | `:4001` | `:3001` |
 | `medBook/` | Delivery partner (captain) app: order offers, pickup and drop-off | `:4002` | `:3002` |
 
 ```mermaid
@@ -66,10 +66,10 @@ For every user message, the most relevant medicines are retrieved (cosine simila
 - Browser geolocation: pharmacies are contacted nearest first
 
 **Pharmacy portal (medShop)**
-- Quick-commerce style store dashboard: product grid, categories, search and stock steppers
-- Live order requests with a countdown, item images, prices and current stock
-- Accept, out of stock, or can't deliver; optional automatic replies based on stock
-- Catalogue of 30 medicines with generated pack images, prices and editable stock
+- Public medicine catalogue: 30 medicines with live stock badges (in stock, low, out of stock), search, category filters and counter-pickup order requests
+- Owner portal with email + password sign-in (accounts are provisioned, no sign-up)
+- Order checklist: medKit delivery orders and counter orders arrive live with a sound; tick "Med available to customer" to accept, or mark not available. medKit orders show a countdown and flag items that are out of stock
+- Owners update stock from the catalogue; accepted orders reduce stock
 
 **Delivery captain app (medBook)**
 - Mobile-first app in a phone frame, with email + password login and sign-up
@@ -141,20 +141,22 @@ npm run dev          # start all three APIs and web apps
 | Application | URL |
 |---|---|
 | Patient app | http://localhost:3000 |
-| Pharmacy 1 | http://localhost:3001/shop_1 |
-| Pharmacy 2 | http://localhost:3001/shop_2 |
+| Pharmacy 1 owner portal | http://localhost:3001/shop_1/orders |
+| Pharmacy 2 owner portal | http://localhost:3001/shop_2/orders |
+| Pharmacy catalogues | http://localhost:3001 |
 | Delivery captain app | http://localhost:3002 |
 
 Demo accounts:
 - Patient app: email `demo@gmail.com`, password `123456`
 - Captain app: email `captain@gmail.com`, password `123456`
+- Pharmacy owners: `citycare@gmail.com` (City Care Pharmacy) and `apollo@gmail.com` (Apollo Medicos), password `123456`
 
 ## Usage walkthrough
 
 1. Open the four URLs above in separate browser windows. The patient app starts at a home page; log in with the demo account to reach the chat. Allow microphone and location access when prompted.
 2. In the patient app, say or type "I need my thyroid medicine". The assistant cites the latest prescription and asks for confirmation. Reply "yes".
-3. Pharmacy 1 (nearest) receives the request. Decline it, or let it time out.
-4. Pharmacy 2 receives the request. Accept it.
+3. Pharmacy 1 (nearest) receives the order in its checklist. Its Thyronorm 50 is out of stock, so click **Not available** (or let the timer run out).
+4. Pharmacy 2 receives the order. Tick **Med available to customer**.
 5. In the captain app, log in and swipe **Go on duty** (before or after the order). Swipe to accept the offer and follow the route to the pharmacy (**Skip** fast-forwards the ride). Tick the items, swipe to confirm pickup, ride to the customer and enter the delivery PIN shown in the patient app.
 6. The patient app shows and speaks each step until delivery is complete.
 
@@ -186,7 +188,7 @@ medkit/
   web/       Next.js patient app (assistant, prescriptions, profile, body map, QR card)
 medShop/
   server/    pharmacy API, catalogue, stock
-  web/       pharmacy portal
+  web/       pharmacy catalogue and owner portal
 medBook/
   server/    delivery API, riders, jobs
   web/       captain app (mobile)
