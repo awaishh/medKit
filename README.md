@@ -23,7 +23,7 @@ The system is three independent services. Each has its own API server, web front
 |---|---|---|---|
 | `medkit/` | Patient assistant: voice chat, prescriptions, RAG, profile, ordering engine | `:4000` | `:3000` |
 | `medShop/` | Pharmacy partner portal: order requests, accept/decline, catalogue and stock | `:4001` | `:3001` |
-| `medBook/` | Delivery partner dashboard: rider assignment and delivery status | `:4002` | `:3002` |
+| `medBook/` | Delivery partner (captain) app: order offers, pickup and drop-off | `:4002` | `:3002` |
 
 ```mermaid
 flowchart LR
@@ -33,7 +33,7 @@ flowchart LR
   K -- "delivery job" --> B["medBook API :4002"]
   B -- "status updates (webhook)" --> K
   S <--> SW["Pharmacy portal :3001"]
-  B <--> BW["Rider dashboard :3002"]
+  B <--> BW["Captain app :3002"]
 
   K --> S3[("Amazon S3<br/>prescription images")]
   K --> DDB[("Amazon DynamoDB")]
@@ -71,10 +71,11 @@ For every user message, the most relevant medicines are retrieved (cosine simila
 - Accept, out of stock, or can't deliver; optional automatic replies based on stock
 - Catalogue of 30 medicines with generated pack images, prices and editable stock
 
-**Delivery dashboard (medBook)**
-- Automatic assignment of a free rider
-- Ride-style dashboard with a live Leaflet map: pickup, drop and the rider moving along the route
-- Status progression: picked up → on the way → delivered, with distance-based ETA, earnings and a navigation link
+**Delivery captain app (medBook)**
+- Mobile-first app in a phone frame, with email + one-time code login
+- On/off duty toggle; new orders are offered to on-duty captains with a 30-second countdown, and a declined or expired offer moves to the next captain
+- Offer card with payout, pickup pharmacy and drop-off; then "head to pharmacy" and "deliver to customer" screens on a Leaflet map
+- Delivery summary with trip earnings, plus a daily earnings view
 
 ## Tech stack
 
@@ -129,7 +130,7 @@ AWS credentials are read from the AWS CLI profile and are never stored in the re
 
 ### Setup and run
 ```bash
-npm run setup        # create DynamoDB tables and seed demo data (patient, 2 pharmacies, 2 riders)
+npm run setup        # create DynamoDB tables and seed demo data (patient, 2 pharmacies, 3 delivery captains)
 npm run check        # verify S3, DynamoDB, Polly and Ollama connectivity
 npm run demo:reset   # clear orders in all services and load the sample prescriptions
 npm run dev          # start all three APIs and web apps
@@ -140,9 +141,11 @@ npm run dev          # start all three APIs and web apps
 | Patient app | http://localhost:3000 |
 | Pharmacy 1 | http://localhost:3001/shop_1 |
 | Pharmacy 2 | http://localhost:3001/shop_2 |
-| Delivery dashboard | http://localhost:3002 |
+| Delivery captain app | http://localhost:3002 |
 
-Demo account: email `demo@gmail.com`, password `123456`.
+Demo accounts:
+- Patient app: email `demo@gmail.com`, password `123456`
+- Captain app: email `captain@gmail.com`, verification code `1234` (codes are shown on screen; no email is sent)
 
 ## Usage walkthrough
 
@@ -150,7 +153,7 @@ Demo account: email `demo@gmail.com`, password `123456`.
 2. In the patient app, say or type "I need my thyroid medicine". The assistant cites the latest prescription and asks for confirmation. Reply "yes".
 3. Pharmacy 1 (nearest) receives the request. Decline it, or let it time out.
 4. Pharmacy 2 receives the request. Accept it.
-5. In the delivery dashboard, advance the job: picked up → on the way → delivered.
+5. In the captain app, log in and tap **Go On Duty** (before or after the order). Accept the offer, then tap **Picked up** and **Mark as Delivered**.
 6. The patient app shows and speaks each step until delivery is complete.
 
 The demo pharmacies are located in South Delhi. If you are elsewhere, choose **Use home** in the patient app to use the demo address. For shorter demos, set `SHOP_TIMEOUT_SECONDS=15`.
@@ -184,7 +187,7 @@ medShop/
   web/       pharmacy portal
 medBook/
   server/    delivery API, riders, jobs
-  web/       rider dashboard
+  web/       captain app (mobile)
 samples/     sample prescription images
 ```
 

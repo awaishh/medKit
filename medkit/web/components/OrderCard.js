@@ -9,13 +9,13 @@ const MapView = dynamic(() => import("@/components/MapView"), {
   loading: () => <div className="flex h-full items-center justify-center text-xs text-white/30">Loading map…</div>,
 });
 
-const ICON = { SEARCHING: Search, WAITING_SHOP: Clock, CONFIRMED: Store, FAILED: AlertTriangle, WAITING_RIDER: Clock, ASSIGNED: UserCheck, PICKED_UP: Package, ON_THE_WAY: Bike, DELIVERED: CheckCircle2 };
+const ICON = { SEARCHING: Search, WAITING_SHOP: Clock, CONFIRMED: Store, FAILED: AlertTriangle, WAITING_RIDER: Clock, OFFERED: Clock, ASSIGNED: UserCheck, PICKED_UP: Package, ON_THE_WAY: Bike, DELIVERED: CheckCircle2 };
 const TITLE = {
-  SEARCHING: "Finding a pharmacy", WAITING_SHOP: "Finding a pharmacy", CONFIRMED: "Pharmacy confirmed", WAITING_RIDER: "Pharmacy confirmed",
+  SEARCHING: "Finding a pharmacy", WAITING_SHOP: "Finding a pharmacy", CONFIRMED: "Pharmacy confirmed", WAITING_RIDER: "Pharmacy confirmed", OFFERED: "Pharmacy confirmed",
   ASSIGNED: "Rider assigned", PICKED_UP: "Picked up", ON_THE_WAY: "On the way", DELIVERED: "Delivered", FAILED: "Could not place the order",
 };
 const STAGES = ["SEARCHING", "CONFIRMED", "ASSIGNED", "PICKED_UP", "ON_THE_WAY", "DELIVERED"];
-const stageOf = (s) => STAGES.indexOf({ WAITING_SHOP: "SEARCHING", WAITING_RIDER: "CONFIRMED" }[s] || s);
+const stageOf = (s) => STAGES.indexOf({ WAITING_SHOP: "SEARCHING", WAITING_RIDER: "CONFIRMED", OFFERED: "CONFIRMED" }[s] || s);
 
 export default function OrderCard({ order, now }) {
   if (!order) return null;

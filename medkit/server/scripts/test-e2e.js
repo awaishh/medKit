@@ -75,8 +75,9 @@ for (let i = 0; i < 40 && !job; i++) {
 }
 if (!job) throw new Error("medBook never received a delivery job");
 console.log(`  🛵 job ${job.jobId} status ${job.status} rider ${job.riderName}`);
-for (let i = 0; i < 3; i++) {
-  const j = await call(`${BOOK}/api/jobs/${job.jobId}/advance`, {});
+for (let i = 0, status = job.status; i < 6 && status !== "DELIVERED"; i++) {
+  const j = await call(`${BOOK}/api/jobs/${job.jobId}/advance`, {}); // offer -> accept -> pickup -> on the way -> delivered
+  status = j.status;
   console.log(`  🛵 rider -> ${j.status}`);
   await sleep(400);
 }

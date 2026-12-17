@@ -189,6 +189,7 @@ async function bookDelivery(order, shop) {
 }
 
 const DELIVERY_MSG = {
+  OFFERED: (d) => `${d.shopName} is packing your medicine. A delivery partner nearby is being asked.`,
   WAITING_RIDER: (d) => `${d.shopName} is packing your medicine. I am finding a delivery partner.`,
   ASSIGNED: (d) => `${d.riderName} from medBook will pick up your medicine from ${d.shopName}.`,
   PICKED_UP: (d) => `${d.riderName} has picked up your medicine.`,
