@@ -1,11 +1,12 @@
 // medShop: the pharmacy partner system.
 // medKit sends order requests here; the pharmacist accepts/declines in the medShop website;
-// medShop calls medKit back (webhook) with the answer.
+// medShop calls medKit back (webhook) with the answer, price and product images.
 import express from "express";
 import cors from "cors";
 import http from "http";
 import { Server } from "socket.io";
 import { config, T, put, get, scan } from "./db.js";
+import { CATALOG, matchCatalog } from "./catalog.js";
 
 const app = express();
 app.use(cors({ origin: config.webOrigin }));
@@ -16,10 +17,25 @@ const io = new Server(server, { cors: { origin: config.webOrigin } });
 io.on("connection", (s) => s.on("join", ({ room } = {}) => room && s.join(room)));
 
 const room = (shopId) => `shop:${shopId}`;
-const itemKey = (it) => `${it.name} ${it.strength || ""}`.trim().toLowerCase();
 const emit = (r) => io.to(room(r.shopId)).emit("request:update", r);
+const imageUrl = (id) => `${config.webOrigin}/medicines/${id}.svg`;
+
+/** Attach catalogue info (id, price, image) to items sent by medKit. */
+function enrichItems(items = []) {
+  return items.map((it) => {
+    const c = matchCatalog(it.name, it.strength);
+    return c
+      ? { ...it, catalogId: c.id, price: c.price, pack: c.pack, form: c.form, imageUrl: imageUrl(c.id) }
+      : { ...it, catalogId: null };
+  });
+}
+const total = (items) => items.reduce((sum, it) => sum + (it.price || 0) * (it.quantity || 1), 0);
+const hasStock = (shop, items) => items.every((it) => it.catalogId && (shop.inventory?.[it.catalogId] ?? 0) >= (it.quantity || 1));
 
 app.get("/api/health", (_q, res) => res.json({ ok: true, service: "medShop" }));
+
+// ---- catalogue ----
+app.get("/api/catalog", (_q, res) => res.json(CATALOG.map((c) => ({ ...c, imageUrl: imageUrl(c.id) }))));
 
 // ---- shops ----
 app.get("/api/shops", async (_q, res) => res.json((await scan(T.shops)).sort((a, b) => a.priority - b.priority)));
@@ -38,6 +54,18 @@ app.patch("/api/shops/:shopId", async (q, res) => {
   res.json(s);
 });
 
+// pharmacist changes stock of one medicine
+app.patch("/api/shops/:shopId/stock", async (q, res) => {
+  const s = await get(T.shops, { shopId: q.params.shopId });
+  const { catalogId, qty } = q.body || {};
+  if (!s) return res.status(404).json({ error: "shop not found" });
+  if (!CATALOG.some((c) => c.id === catalogId)) return res.status(400).json({ error: "unknown medicine" });
+  s.inventory = { ...(s.inventory || {}), [catalogId]: Math.max(0, Math.min(999, parseInt(qty, 10) || 0)) };
+  await put(T.shops, s);
+  io.to(room(s.shopId)).emit("shop:update", s);
+  res.json(s);
+});
+
 app.get("/api/shops/:shopId/requests", async (q, res) => {
   const list = (await scan(T.requests)).filter((r) => r.shopId === q.params.shopId);
   res.json(list.sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)).slice(0, 8));
@@ -49,13 +77,17 @@ app.post("/api/requests", async (q, res) => {
   if (!b.orderId || !b.shopId || !b.callbackUrl) return res.status(400).json({ error: "orderId, shopId, callbackUrl required" });
   const shop = await get(T.shops, { shopId: b.shopId });
   if (!shop) return res.status(404).json({ error: "shop not found" });
+  const items = enrichItems(b.items);
   const r = {
     requestId: `${b.orderId}__${b.shopId}`,
     orderId: b.orderId,
     shopId: b.shopId,
-    items: b.items || [],
+    items,
+    total: total(items),
     patientName: b.patientName,
     address: b.address,
+    customerLocation: b.customerLocation,
+    distanceKm: b.distanceKm,
     expiresAt: b.expiresAt,
     timeoutSec: b.timeoutSec,
     callbackUrl: b.callbackUrl,
@@ -68,8 +100,8 @@ app.post("/api/requests", async (q, res) => {
 
   if (shop.autoMode) {
     setTimeout(() => {
-      const inStock = r.items.every((it) => (shop.inventory?.[itemKey(it)] ?? 0) >= (it.quantity || 1));
-      respond(r.requestId, { inStock, canDeliver: true, auto: true }).catch((e) => console.error("auto reply failed", e.message));
+      respond(r.requestId, { inStock: hasStock(shop, items), canDeliver: true, auto: true })
+        .catch((e) => console.error("auto reply failed", e.message));
     }, 3000);
   }
 });
@@ -82,13 +114,16 @@ async function respond(requestId, { inStock, canDeliver, auto = false }) {
     return { status: 409, body: { error: "This request has expired", state: r.state } };
   }
   const shop = await get(T.shops, { shopId: r.shopId });
-  // Tell medKit (webhook)
   let ack = { ok: false };
   try {
     const resp = await fetch(r.callbackUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ orderId: r.orderId, shopId: r.shopId, inStock: !!inStock, canDeliver: !!canDeliver, etaMins: shop?.etaMins }),
+      body: JSON.stringify({
+        orderId: r.orderId, shopId: r.shopId,
+        inStock: !!inStock, canDeliver: !!canDeliver,
+        prepMins: shop?.prepMins, items: r.items, total: r.total,
+      }),
       signal: AbortSignal.timeout(8000),
     });
     ack = await resp.json();
@@ -125,8 +160,9 @@ app.post("/api/requests/:requestId/confirm", async (q, res) => {
   const shop = await get(T.shops, { shopId: r.shopId });
   if (shop) {
     for (const it of r.items) {
-      const k = itemKey(it);
-      if (shop.inventory?.[k] !== undefined) shop.inventory[k] = Math.max(0, shop.inventory[k] - (it.quantity || 1));
+      if (it.catalogId && shop.inventory?.[it.catalogId] !== undefined) {
+        shop.inventory[it.catalogId] = Math.max(0, shop.inventory[it.catalogId] - (it.quantity || 1));
+      }
     }
     await put(T.shops, shop);
     io.to(room(shop.shopId)).emit("shop:update", shop);
