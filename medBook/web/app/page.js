@@ -89,17 +89,21 @@ export default function CaptainApp() {
   });
   const call = () => flash("Calling is turned off in the demo");
 
+  const YELLOW = { bar: "#f8c537", dark: true };
+  const BLACK = { bar: "#141414", dark: false };
+  const WHITE = { bar: "#ffffff", dark: true };
   let screen;
+  let status = WHITE;
   if (!ready) screen = <div className="flex h-full items-center justify-center"><Loader2 className="size-6 animate-spin" /></div>;
-  else if (!me) screen = <AuthScreen onLoggedIn={onLoggedIn} />;
-  else if (view === "earnings") screen = <EarningsScreen me={me} today={today} onBack={() => setView("main")} onLogout={logout} />;
-  else if (done) screen = <DeliveredScreen job={done} today={today} onBack={() => setDone(null)} onEarnings={() => { setDone(null); setView("earnings"); }} />;
-  else if (job?.status === "ASSIGNED") screen = <PickupScreen job={job} onPickedUp={pickedUp} busy={busy} onCall={call} toast={toast} />;
-  else if (job && ACTIVE.includes(job.status)) screen = <DropScreen job={job} onDelivered={delivered} busy={busy} onCall={call} toast={toast} />;
+  else if (!me) { screen = <AuthScreen onLoggedIn={onLoggedIn} />; status = YELLOW; }
+  else if (view === "earnings") { screen = <EarningsScreen me={me} today={today} onBack={() => setView("main")} onLogout={logout} />; status = BLACK; }
+  else if (done) { screen = <DeliveredScreen job={done} today={today} onBack={() => setDone(null)} onEarnings={() => { setDone(null); setView("earnings"); }} />; status = YELLOW; }
+  else if (job?.status === "ASSIGNED") { screen = <PickupScreen job={job} onPickedUp={pickedUp} busy={busy} onCall={call} toast={toast} />; status = YELLOW; }
+  else if (job && ACTIVE.includes(job.status)) { screen = <DropScreen job={job} onDelivered={delivered} busy={busy} onCall={call} toast={toast} />; status = BLACK; }
   else screen = (
     <HomeScreen me={me} today={today} offer={job?.status === "OFFERED" ? job : null} busy={busy} toast={toast}
       onDuty={duty} onAccept={accept} onDecline={decline} onMenu={() => setView("earnings")} />
   );
 
-  return <Phone>{screen}</Phone>;
+  return <Phone bar={status.bar} dark={status.dark}>{screen}</Phone>;
 }
