@@ -2,9 +2,9 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { api } from "@/lib/api";
-import ShopPanel from "@/components/ShopPanel";
+import ShopApp from "@/components/ShopApp";
 
-export default function OneShop() {
+export default function StorePage() {
   const { shopId } = useParams();
   const [shop, setShop] = useState(null);
   const [catalog, setCatalog] = useState([]);
@@ -15,10 +15,7 @@ export default function OneShop() {
     api("/api/catalog").then(setCatalog).catch(() => {});
   }, [shopId]);
 
-  return (
-    <div className="single">
-      {error && <div className="error">⚠️ {error}</div>}
-      {shop && <ShopPanel initialShop={shop} catalog={catalog} showCatalog />}
-    </div>
-  );
+  if (error) return <div className="serr page">{error}</div>;
+  if (!shop) return <div className="sloading">Loading store…</div>;
+  return <ShopApp initialShop={shop} catalog={catalog} />;
 }

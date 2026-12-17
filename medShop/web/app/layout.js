@@ -1,19 +1,15 @@
 import "./globals.css";
 
 export const metadata = {
-  title: "medShop: pharmacy partner portal",
-  description: "Receive and answer medicine order requests from medKit.",
+  title: "medShop Partner",
+  description: "Receive and fulfil medicine orders from medKit.",
+  icons: { icon: "/logo.svg" },
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body>
-        <header className="topbar">
-          <a href="/" className="brand">🏪 medShop <span>pharmacy partner portal</span></a>
-        </header>
-        <main>{children}</main>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }
