@@ -96,6 +96,7 @@
   --font-heading: var(--font-roboto), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-roboto-mono), ui-monospace, monospace;
   --font-serif: var(--font-roboto-serif), ui-serif, Georgia, serif;
+  --font-cursive: var(--font-caveat), cursive;
 }
 html { color-scheme: dark; }
 body { background: var(--background); }

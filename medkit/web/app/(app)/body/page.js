@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { listenOnce, speak, speechSupported } from "@/lib/voice";
 import { newChatId } from "@/lib/chats";
+import IntensitySlider from "@/components/IntensitySlider";
 import { cn } from "@/lib/utils";
 
 const Body3D = dynamic(() => import("@/components/Body3D"), {
@@ -16,7 +17,6 @@ const Body3D = dynamic(() => import("@/components/Body3D"), {
 
 const KINDS = ["Pain", "Swelling", "Stiffness", "Burning", "Numbness", "Itching", "Injury / fall"];
 const SEV = (n) => (n <= 3 ? "bg-success" : n <= 6 ? "bg-warning" : "bg-destructive");
-const SEV_LABEL = (n) => (n <= 3 ? "Mild" : n <= 6 ? "Moderate" : n <= 8 ? "Strong" : "Severe");
 
 export default function BodyCheck() {
   const { user } = useAuth();
@@ -127,15 +127,7 @@ export default function BodyCheck() {
               </div>
             </div>
 
-            <div>
-              <div className="mb-2 flex justify-between text-sm"><span className="font-medium text-white/70">How bad?</span><span className="font-mono text-white/60">{severity}/10 · {SEV_LABEL(severity)}</span></div>
-              <div className="grid grid-cols-10 gap-1">
-                {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-                  <button key={n} onClick={() => setSeverity(n)}
-                    className={cn("h-9 rounded-md font-mono text-xs font-semibold transition", n <= severity ? `${SEV(severity)} text-black` : "bg-white/[0.06] text-white/40 hover:bg-white/10")}>{n}</button>
-                ))}
-              </div>
-            </div>
+            <IntensitySlider value={severity} onChange={setSeverity} />
 
             <div>
               <div className="mb-2 text-sm font-medium text-white/70">Describe it <span className="text-white/35">(optional)</span></div>

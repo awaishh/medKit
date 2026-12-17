@@ -242,9 +242,7 @@ export default function Home() {
           <span>Winter Hacks · AWS</span>
           <span className="flex items-center gap-1"><ShieldCheck className="size-3.5" /> Not a substitute for a doctor</span>
           <span className="flex items-center gap-1"><Languages className="size-3.5" /> English · हिन्दी</span>
-          <a className="ml-auto flex items-center gap-1 hover:text-white/70" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
-            Logo: Staff of Aesculapius from Twemoji, CC-BY 4.0 <ArrowUpRight className="size-3.5" />
-          </a>
+          <span className="ml-auto">Made for Winter Hacks</span>
         </div>
       </footer>
     </div>
