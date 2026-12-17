@@ -9,13 +9,13 @@ Kamla ji (72) says *"I need my thyroid tablet"*. medKit finds it in her **latest
 | App | Who uses it | Server | Website |
 |---|---|---|---|
 | **medkit/** | 👵 the patient (voice) + 🧑‍⚕️ caregiver (uploads prescriptions) | :4000 | http://localhost:3000 |
-| **medShop/** | 🏪 pharmacies: get order requests, accept/decline within 60 s | :4001 | http://localhost:3001 (one shop: `/shop_1`) |
+| **medShop/** | 🏪 2 pharmacies: get order requests, accept/decline within 60 s | :4001 | http://localhost:3001/shop_1 and http://localhost:3001/shop_2 |
 | **medBook/** | 🛵 delivery partner: rider picks up → on the way → delivered | :4002 | http://localhost:3002 |
 
 They only talk over HTTP APIs and webhooks, like three separate companies:
 
 ```
-medKit ── order request (60 s) ──► medShop      shop 1 ✗ → shop 2 ✗ → shop 3 ✓
+medKit ── order request (60 s) ──► medShop      shop 1 (nearest) ✗ → shop 2 ✓
 medKit ◄────── webhook answer ──── medShop
 medKit ── delivery job ──────────► medBook
 medKit ◄── picked up / on the way / delivered ── medBook   → spoken to the patient
@@ -47,13 +47,13 @@ ollama pull nomic-embed-text
 ```
 npm run install:all     # installs all 6 packages
 cp .env.example medkit/server/.env   # then fill in bucket name etc.
-npm run setup           # DynamoDB tables + demo patient, 3 pharmacies, 2 riders
+npm run setup           # DynamoDB tables + demo patient, 2 pharmacies, 2 riders
 npm run check           # tests S3, DynamoDB, Polly, Ollama
-npm run demo:reset      # loads the 2 sample prescriptions from samples/
+npm run demo:reset      # clears orders in all apps + reloads the 2 sample prescriptions
 npm run dev             # starts all 3 servers + 3 websites
 ```
 
-Open the three websites in three browser windows (Chrome or Edge for voice).
+Open **4 browser windows** (Chrome or Edge for voice): patient, shop 1, shop 2, delivery.
 
 ### Patient features (medKit website)
 - **Sign up / log in** with name, mobile number and a PIN. Demo account: **9000000001 / PIN 1234**.
@@ -63,11 +63,12 @@ Open the three websites in three browser windows (Chrome or Edge for voice).
 
 ### Simulating the whole flow
 1. **Window 1, patient:** http://localhost:3000. Log in (9000000001 / 1234), then allow the microphone and location. The bar under the greeting shows your location and the nearest shop. If you're not in Delhi, click **Use home** (the shops are in South Delhi).
-2. **Window 2, pharmacy:** http://localhost:3001/shop_1 (or http://localhost:3001 for all 3 shops). The **Medicines** tab has 30 medicines with images, prices and stock you can change.
-3. **Window 3, delivery:** http://localhost:3002
-4. In window 1, tap the mic and say *"I need my thyroid medicine"*, then *"yes"*.
-5. In window 2, the order appears with a 60 s countdown. Decline it or let it time out to watch the next nearest shop get it, or accept it.
-6. In window 3, a rider is assigned. Click **Picked up → On the way → Delivered**. Kamla ji hears every step.
+2. **Window 2, shop 1:** http://localhost:3001/shop_1 (nearest; it is out of Thyronorm 50 on purpose)
+3. **Window 3, shop 2:** http://localhost:3001/shop_2. The **Medicines** tab has 30 medicines with images, prices and stock you can change.
+4. **Window 4, delivery:** http://localhost:3002
+5. In window 1, tap the mic and say *"I need my thyroid medicine"*, then *"yes"*.
+6. In window 2, the order appears with a 60 s countdown: click **Out of stock** (or let it time out). It jumps to window 3: click **In stock & can deliver**.
+7. In window 4, a rider is assigned. Click **Picked up → On the way → Delivered**. Kamla ji hears every step.
 
 Tip for recording: set `SHOP_TIMEOUT_SECONDS=15` in `medkit/server/.env`.
 

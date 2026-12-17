@@ -45,7 +45,8 @@ const order = await call(`${KIT}/api/orders`, { items: [{ medicineId: med.medici
 console.log("order:", order.orderId);
 
 // Shops are asked nearest-first, so answer whichever shop currently has the request.
-const answers = [{ inStock: true, canDeliver: false }, { inStock: false, canDeliver: true }, { inStock: true, canDeliver: true }];
+// shop 1 (nearest) is out of stock, shop 2 accepts
+const answers = [{ inStock: false, canDeliver: true }, { inStock: true, canDeliver: true }];
 const shopIds = (await call(`${SHOP}/api/shops`)).map((s) => s.shopId);
 const asked = new Set();
 for (const answer of answers) {
@@ -84,7 +85,7 @@ await sleep(800);
 const final = await call(`${KIT}/api/orders/${order.orderId}`);
 const attempts = final.attempts.map((a) => a.outcome).join(",");
 console.log(`\nmedKit order: ${final.status} | shop ${final.confirmedShopName} | total ₹${final.total} | attempts ${attempts} | delivery ${final.delivery?.status}`);
-const ok = final.status === "DELIVERED" && attempts === "NO_DELIVERY,OUT_OF_STOCK,ACCEPTED"
+const ok = final.status === "DELIVERED" && attempts === "OUT_OF_STOCK,ACCEPTED"
   && updates.some((u) => u.status === "DELIVERED") && final.total > 0 && final.items.every((it) => it.imageUrl);
 console.log(ok ? "\n✅ END-TO-END TEST PASSED" : "\n❌ END-TO-END TEST FAILED");
 sock.close();

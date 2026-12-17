@@ -14,7 +14,7 @@ console.log("🧹 cleared prescriptions, medicines and orders");
 
 if (process.argv.includes("--ingest")) {
   for (const name of ["rx_old.png", "rx_latest.png"]) {
-    const file = fileURLToPath(new URL(`../../samples/${name}`, import.meta.url));
+    const file = fileURLToPath(new URL(`../../../samples/${name}`, import.meta.url)); // repo-root/samples
     const r = await ingestPrescription({ userId, buffer: await readFile(file), mimeType: "image/png" });
     console.log(`📄 ${name}: ${r.medicines.length} medicines (${r.date})`);
   }
