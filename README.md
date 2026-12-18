@@ -220,7 +220,3 @@ samples/     sample prescription images
 - Amazon Bedrock as an additional model provider
 - Hosting in the Mumbai region (`ap-south-1`) for data residency in India
 - Caregiver notifications by SMS
-
-## Credits
-- Logo: Staff of Aesculapius from [Twemoji](https://github.com/jdecked/twemoji), CC-BY 4.0, recoloured.
-- Maps: (c) OpenStreetMap contributors.
