@@ -1,7 +1,6 @@
 import { findMedicine, listCurrentMedicines, brief } from "../services/rag.js";
 import { createOrder, getOrder, latestOrder, resolveItems } from "../services/orders.js";
 import { queryByUser } from "../db/repo.js";
-import { bookAmbulance } from "../services/ambulance.js";
 import { notifyFamily } from "../services/family.js";
 import { bookAppointment } from "../services/appointments.js";
 import { table } from "../config.js";
@@ -40,11 +39,6 @@ export const tools = [
     },
   },
   {
-    name: "book_ambulance",
-    description: "Book an ambulance to the user's current location. Call it when the user asks for an ambulance, or says yes after you offered one.",
-    schema: { type: "object", properties: { reason: { type: "string", description: "what happened, in a few words" } } },
-  },
-  {
     name: "book_appointment",
     description: "Request an appointment with the user's doctor: opens WhatsApp to the clinic with the patient's details. Call it when the user asks to see or book a doctor, or says yes after you offered an appointment.",
     schema: {
@@ -67,8 +61,6 @@ export const tools = [
   },
 ];
 
-// The user asked for an ambulance themselves ("call an ambulance", "ambulance bhejo").
-export const ASK_AMBULANCE = /\b(ambulance|ambulence|amblance)\b|एम्बुलेंस|एंबुलेंस/i;
 // The user asked to see a doctor ("book an appointment", "doctor se milna hai").
 export const ASK_APPOINTMENT = /\b(appointment|appoinment|apointment)\b|\b(book|see|meet|visit|show)\b.{0,20}\bdoctor\b|\bdoctor\b.{0,15}\b(se milna|ko dikhana|dikhana|appointment)\b|अपॉइंटमेंट|डॉक्टर (से मिलना|को दिखाना)/i;
 const YES = /\b(yes|yeah|yep|yup|ok|okay|sure|confirm|go ahead|please do|order it|do it|haan|han|ha|ji|theek|thik|kar do|karo|bhej do)\b|हाँ|हां|जी|ठीक|कर दो/i;
@@ -109,15 +101,6 @@ export function makeExecutor(userId, lastUserText, turn) {
         turn.orderId = res.orderId;
         turn.cards = items.map((i) => brief(meds.find((m) => m.medicineId === i.medicineId)));
         return { ...res, items };
-      }
-      case "book_ambulance": {
-        // safety net like place_order: only on an explicit request or a yes
-        if (!ASK_AMBULANCE.test(lastUserText) && !YES.test(lastUserText)) {
-          return { error: "The user has not asked for an ambulance. Ask 'Shall I book an ambulance to your home now?' first." };
-        }
-        await bookAmbulance(userId, { reason: input.reason || lastUserText });
-        turn.ambulance = true;
-        return { prepared: true, note: "The ambulance request is ready in WhatsApp: tell the user to press Send. Say you are calling their family to tell them, and to call 108 if it is very serious." };
       }
       case "book_appointment": {
         if (!ASK_APPOINTMENT.test(lastUserText) && !YES.test(lastUserText)) {

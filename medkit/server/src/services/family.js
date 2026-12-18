@@ -1,4 +1,4 @@
-// Keeps the patient's family in the loop: order and ambulance updates, and messages the patient asks
+// Keeps the patient's family in the loop: order updates, and messages the patient asks
 // the assistant to pass on. Email goes out through Amazon SES (automatic); every update also gets a
 // WhatsApp link that opens a ready-to-send message (one tap, works without any setup).
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
@@ -44,7 +44,7 @@ async function sendEmail(to, subject, text) {
 }
 
 /**
- * Tell the family. kind: order | ambulance | message.
+ * Tell the family. kind: order | message.
  * Respects the patient's "Send updates to family" setting, except for emergencies and messages they asked for.
  */
 export async function notifyFamily(userId, { kind, subject, text, force = false }) {

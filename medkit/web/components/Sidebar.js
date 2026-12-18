@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { SquarePen, MessageSquare, FileText, PersonStanding, UserRound, LogOut, Trash2, PanelLeftClose, PanelLeftOpen, Menu, Siren, Stethoscope } from "lucide-react";
+import { SquarePen, MessageSquare, FileText, PersonStanding, UserRound, LogOut, Trash2, PanelLeftClose, PanelLeftOpen, Menu, Stethoscope } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { loadChats, deleteChat, newChatId, CHATS_EVENT } from "@/lib/chats";
 import Logo from "@/components/Logo";
@@ -14,7 +14,6 @@ const NAV = [
   { href: "/body", label: "Body check", icon: PersonStanding },
   { href: "/appointments", label: "Doctor appointment", icon: Stethoscope },
   { href: "/profile", label: "Profile & QR card", icon: UserRound },
-  { href: "/emergency", label: "Emergency", icon: Siren, danger: true },
 ];
 
 export default function Sidebar() {

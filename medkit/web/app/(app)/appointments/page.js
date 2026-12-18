@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { Stethoscope, CalendarClock, Loader2, MessageCircle } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { AppointmentCard, openWhatsApp, openBlank } from "@/components/EmergencyCards";
+import { AppointmentCard, openWhatsApp, openBlank } from "@/components/ChatCards";
 import { cn } from "@/lib/utils";
 
 const REASONS = ["Regular check-up", "Medicine review", "Fever or cold", "Pain that is not going away", "Blood pressure / sugar check"];
@@ -108,7 +108,7 @@ function Appointments() {
         </section>
       </div>
 
-      <p className="mt-8 text-xs text-white/35">For a serious problem, don’t wait for an appointment: call 108 or use Emergency.</p>
+      <p className="mt-8 text-xs text-white/35">For a serious problem, don’t wait for an appointment: call 108.</p>
     </div>
   );
 }

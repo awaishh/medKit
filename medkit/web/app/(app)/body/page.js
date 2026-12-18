@@ -201,7 +201,6 @@ function Analysis({ a, callTo, user, onOrder }) {
           <div className="mt-3 grid grid-cols-2 gap-2">
             <a href="tel:108" className="flex items-center justify-center gap-1.5 rounded-md bg-destructive py-2 text-sm font-semibold text-white"><Siren className="size-4" /> Call 108</a>
             {callTo && <a href={`tel:${callTo}`} className="flex items-center justify-center gap-1.5 rounded-md border border-white/15 py-2 text-sm text-white"><PhoneCall className="size-4" /> {user.emergencyContactName?.split(" ")[0] || "Family"}</a>}
-            <a href="/emergency" className="col-span-2 flex items-center justify-center gap-1.5 rounded-md border border-destructive/50 py-2 text-sm font-semibold text-white" data-testid="body-ambulance">Book an ambulance</a>
           </div>
         </div>
       ) : (

@@ -10,7 +10,7 @@ import { getChat, saveChat, newChatId } from "@/lib/chats";
 import { useLocation } from "@/lib/location";
 import MedicineCard from "@/components/MedicineCard";
 import OrderCard from "@/components/OrderCard";
-import { EmergencyCard, AmbulanceCard, FamilyCard, AppointmentCard, OffPrescriptionCard, CallScreen, familyCallScript, openWhatsApp } from "@/components/EmergencyCards";
+import { FamilyCard, AppointmentCard, OffPrescriptionCard, openWhatsApp } from "@/components/ChatCards";
 import { cn } from "@/lib/utils";
 
 const SUGGESTIONS = [
@@ -89,9 +89,6 @@ function Chat() {
   const [error, setError] = useState("");
   const loc = useLocation(); // shared with every page (see LocationSync in the app layout)
   const [now, setNow] = useState(Date.now());
-  const [ambulance, setAmbulance] = useState(null); // latest ambulance request
-  const [call, setCall] = useState(null);           // simulated call to the family
-  const [informed, setInformed] = useState(false);
   const voiceRef = useRef(voiceOn);
   const langRef = useRef(lang);
   const bottomRef = useRef(null);
@@ -159,12 +156,9 @@ function Chat() {
     const onRider = (p) => setOrders((all) => (all[p.orderId] && all[p.orderId].status !== "DELIVERED"
       ? { ...all, [p.orderId]: { ...all[p.orderId], live: p, etaMins: p.leg === "drop" ? p.etaMins : all[p.orderId].etaMins } }
       : all));
-    const onAmbulance = (a) => setAmbulance(a);
-    api("/api/emergency/ambulance").then((a) => a && setAmbulance(a)).catch(() => {});
     s.on("order:update", onUpdate);
     s.on("order:rider", onRider);
-    s.on("ambulance:update", onAmbulance);
-    return () => { s.off("order:update", onUpdate); s.off("order:rider", onRider); s.off("ambulance:update", onAmbulance); };
+    return () => { s.off("order:update", onUpdate); s.off("order:rider", onRider); };
   }, [user.userId]);
 
   useEffect(() => {
@@ -199,18 +193,9 @@ function Chat() {
         ...m,
         { role: "assistant", text: r.reply, cards: r.cards?.length && !r.orderId ? r.cards : undefined, offer: r.offPrescription },
         ...(r.orderId ? [{ role: "order", orderId: r.orderId }] : []),
-        ...(r.ambulance ? [{ role: "ambulance" }] : r.emergency ? [{ role: "emergency" }] : []),
         ...(r.family ? [{ role: "family", family: r.family }] : []),
         ...(r.appointment ? [{ role: "appointment", appointment: r.appointment }] : []),
       ]);
-      if (r.ambulance) {
-        const a = await api("/api/emergency/ambulance").catch(() => null);
-        if (a) {
-          setAmbulance(a);
-          openWhatsApp(a.waLink); // may be blocked as a pop-up: the card has the button
-          if (a.family) startCall(a);
-        }
-      }
       if (r.family?.whatsapp) openWhatsApp(r.family.whatsapp);
       if (r.appointment?.waLink) openWhatsApp(r.appointment.waLink); // may be blocked as a pop-up: the card has the button
       if (voiceRef.current) {
@@ -221,11 +206,6 @@ function Chat() {
       setError(e.message);
     }
     setStatus("idle");
-  }
-
-  function startCall(a) {
-    setInformed(false);
-    setCall({ name: a.family.name, phone: a.family.phone, text: familyCallScript(user, a.family), label: "Informing family" });
   }
 
   async function onMic() {
@@ -328,16 +308,7 @@ function Chat() {
             if (m.role === "order") {
               return <div key={i} className="pl-10"><OrderCard order={orders[m.orderId]} now={now} /></div>;
             }
-            if (m.role === "emergency") {
-              return (
-                <div key={i} className="pl-10">
-                  <EmergencyCard user={user} onBooked={(a) => { setAmbulance(a); setMessages((ms) => [...ms, { role: "ambulance" }]); if (a.family) startCall(a); }} />
-                </div>
-              );
-            }
-            if (m.role === "ambulance") {
-              return <div key={i} className="pl-10"><AmbulanceCard a={ambulance} informed={informed} /></div>;
-            }
+            if (m.role === "emergency" || m.role === "ambulance") return null; // cards from the removed emergency feature in old chats
             if (m.role === "appointment") {
               return <div key={i} className="pl-10"><AppointmentCard a={m.appointment} /></div>;
             }
@@ -369,7 +340,6 @@ function Chat() {
           <div ref={bottomRef} />
         </div>
       </div>
-      {call && <CallScreen call={call} onClose={() => { setCall(null); setInformed(true); }} />}
       <div className="sticky bottom-0 bg-gradient-to-t from-background via-background to-transparent px-6 pb-5 pt-6">
         <div className="mx-auto max-w-3xl">
           {error && <p className="mb-2 text-sm text-destructive">{error}</p>}

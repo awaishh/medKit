@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 
 // The patient's current location, shared by every page. Reported to the server when the app opens
-// and every few minutes, so orders, ambulance and hospitals always start from where the patient is.
+// and every few minutes, so orders always start from where the patient is.
 const EVENT = "medkit-location";
 let last = null;     // { location, nearestShops } from the server
 let pending = null;

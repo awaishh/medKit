@@ -3,8 +3,7 @@ import { getItem } from "../db/repo.js";
 import { runTurn } from "../ai/index.js";
 import { findMedicine, listCurrentMedicines } from "../services/rag.js";
 import { systemPrompt, factsBlock } from "./prompt.js";
-import { tools, makeExecutor, ASK_AMBULANCE, ASK_APPOINTMENT } from "./tools.js";
-import { bookAmbulance } from "../services/ambulance.js";
+import { tools, makeExecutor, ASK_APPOINTMENT } from "./tools.js";
 import { notifyFamily } from "../services/family.js";
 import { latestOrder, createOrder } from "../services/orders.js";
 import { findInCatalog } from "../services/catalog.js";
@@ -19,7 +18,7 @@ const LIST_ALL = /\b(all|every|list|which|what)\b.*\b(medicines?|tablets?|pills?
 // The message is about a medicine at all (so "nothing found" is worth telling the model)
 const MEDICINE_TALK = /\b(medicines?|tablets?|pills?|capsules?|syrup|drops|dawai|dawa|goli|inhaler|injection|cream)\b/i;
 
-// Signs of an emergency: the chat shows the emergency card (book ambulance / call 108 / tell family)
+// Signs of an emergency: the reply always tells the patient to call 108
 const EMERGENCY = /chest pain|heart attack|can'?t breathe|cannot breathe|breathless|trouble breathing|not breathing|fainted|faint|unconscious|collapsed|i fell|fell down|a fall|bleeding|stroke|seizure|fits|emergency|ambulance|overdose|too many (tablets|pills|medicines)|took (an? |the )?(extra|double|wrong) (dose|tablets?|pills?|medicines?)|zyada (goli|golia|goliyan|dawai|dawa) (kha|le)|seene (me|mein) dard|saans|behosh|gir (gaya|gayi|gai)|सीने में दर्द|सांस|बेहोश|गिर|ज़्यादा (गोली|गोलियां|दवा)/i;
 // Talk of self-harm: a fixed, caring reply with helplines, never left to the model, and no ordering after it
 const SELF_HARM = /kill (myself|me)|suicide|end (my|this) life|want to die|wanna die|don'?t want to live|no reason to live|hurt myself|harm myself|marna chah|mar jaana chah|mar jaun|jeena nahi|jeene ka mann nahi|aatmahatya|khudkushi|आत्महत्या|मरना चाह|मर जाना|जीना नहीं/i;
@@ -82,7 +81,7 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
   }
 
   const user = (await getItem(table("users"), { userId })) || { name: "Friend", age: "", caregiverName: "your family" };
-  const turn = { cards: null, orderId: null, ambulance: false, family: null, appointment: null, emergency: EMERGENCY.test(text), crisis: Boolean(s.crisis) };
+  const turn = { cards: null, orderId: null, family: null, appointment: null, crisis: Boolean(s.crisis) };
   const lastBot = textOf([...s.messages].reverse().find((m) => m.role === "assistant" || m.role === "model"));
   const facts = await retrieve(userId, text, turn);
   const hi = lang === "hi-IN";
@@ -90,7 +89,7 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
   const son = (user.emergencyContactName || "").split(" ")[0];
   const done = (reply, extra = {}) => {
     remember(s, text, reply);
-    return { reply, cards: null, orderId: null, ambulance: false, emergency: false, family: null, ...extra };
+    return { reply, cards: null, orderId: null, family: null, ...extra };
   };
 
   // 0) self-harm: caring words and helplines from code, family on a yes, no medicine orders for the rest of the chat
@@ -100,8 +99,7 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
     s.familyOffer = son ? { crisis: true, subject: `Please check on ${user.name}`, text: `${user.name} is feeling very low and asked medKit to let you know. Please call or visit them now. Tele-MANAS helpline: 14416.` } : null;
     return done(hi
       ? `${first} जी, मुझे बहुत दुख है कि आप ऐसा महसूस कर रहे हैं, आप अकेले नहीं हैं। कृपया अभी टेली-मानस 14416 पर कॉल करें, यह मुफ़्त है और हर समय खुला है, या ख़तरा हो तो 108 पर।${son ? ` क्या मैं ${son} को संदेश भेजूँ कि वे आपके पास आएँ?` : ""}`
-      : `${first} ji, I am so sorry you are feeling this way, and you are not alone. Please call Tele-MANAS on 14416 now, it is free and open any time, or 108 if you are in danger.${son ? ` Shall I message ${son} to come and be with you?` : ""}`,
-    { emergency: true });
+      : `${first} ji, I am so sorry you are feeling this way, and you are not alone. Please call Tele-MANAS on 14416 now, it is free and open any time, or 108 if you are in danger.${son ? ` Shall I message ${son} to come and be with you?` : ""}`);
   }
   // we offered "Shall I message <son>?" last turn
   if (s.familyOffer) {
@@ -114,7 +112,7 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
         return done(hi
           ? `मैंने ${to} के लिए व्हाट्सऐप पर संदेश लिख दिया है, कृपया भेजें दबाएँ।${f.crisis ? " आप 14416 पर भी बात कर सकते हैं।" : ""}`
           : `I have written to ${to} on WhatsApp, please press Send.${f.crisis ? " You can also talk to someone on 14416 any time." : ""}`,
-        { family: r, emergency: Boolean(f.crisis) });
+        { family: r });
       }
     }
   }
@@ -142,18 +140,18 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
       } catch (e) {
         const reply = hi ? "मुझे दवा भेजने के लिए आपकी लोकेशन चाहिए। कृपया ब्राउज़र में लोकेशन चालू करें, या प्रोफ़ाइल में घर का पता डालें।" : e.message;
         remember(s, text, reply);
-        return { reply, cards: null, orderId: null, ambulance: false, emergency: false, family: null };
+        return { reply, cards: null, orderId: null, family: null };
       }
       const reply = hi
         ? `ठीक है, मैं ${p.label} का एक पैक मंगवा रही हूँ। पास की दुकानों से पूछा जा रहा है।`
         : `Okay, I am ordering one ${p.pack} of ${p.label}. The nearby shops are being checked, and you will hear updates.`;
       remember(s, text, reply);
-      return { reply, cards: null, orderId: res.orderId, ambulance: false, emergency: false, family: null };
+      return { reply, cards: null, orderId: res.orderId, family: null };
     }
     if (NO_ONLY.test(text)) {
       const reply = hi ? "ठीक है, मैं इसे नहीं मंगवाऊँगी।" : "Okay, I will not order it.";
       remember(s, text, reply);
-      return { reply, cards: null, orderId: null, ambulance: false, emergency: false, family: null };
+      return { reply, cards: null, orderId: null, family: null };
     }
   }
 
@@ -186,7 +184,7 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
       }
       remember(s, text, reply);
       return {
-        reply, cards: null, orderId: null, ambulance: false, emergency: false, family: null,
+        reply, cards: null, orderId: null, family: null,
         offPrescription: { name: cat.label, generic: cat.generic, use: cat.use, pack: cat.pack, price: cat.price, imageUrl: cat.imageUrl, rx: cat.rx, allergy: allergy || null },
       };
     }
@@ -204,21 +202,15 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
   let answer = (reply || "").split(/(?<=[.!?।])\s+/).filter((x) => { const k = x.trim().toLowerCase(); return k && !seen.has(k) && seen.add(k); }).join(" ")
     || "Sorry, could you say that again?";
 
-  // Safety nets for a small model that may forget to call the tool:
-  // 1) the user asked for an ambulance, or said yes right after we offered one
-  const wantsAmbulance = ASK_AMBULANCE.test(text) || (YES_ONLY.test(text) && /ambulance|एम्बुलेंस/i.test(lastBot));
-  if (wantsAmbulance && !turn.ambulance) {
-    await bookAmbulance(userId, { reason: text });
-    turn.ambulance = true;
-    const son = user.emergencyContactName?.split(" ")[0];
-    answer = hi
-      ? `मैंने एम्बुलेंस के लिए व्हाट्सऐप संदेश तैयार कर दिया है, कृपया भेजें दबाएँ।${son ? ` मैं ${son} को फ़ोन करके बता रही हूँ।` : ""} ज़रूरत हो तो 108 पर कॉल करें।`
-      : `I have prepared the ambulance request on WhatsApp. Please press Send.${son ? ` I am calling ${son} to let them know.` : ""} If it is very serious, also call 108.`;
+  // Safety nets for a small model:
+  // 1) anything that sounds like an emergency gets "call 108", even if the model forgot to say it
+  if (EMERGENCY.test(text) && !/108/.test(answer)) {
+    answer = `${hi ? "कृपया अभी 108 पर कॉल करें।" : "Please call 108 now."} ${answer}`;
   }
   // 2) the user asked us to tell the family something
   const contactFirst = (user.emergencyContactName || "").split(" ")[0].replace(/[^\p{L}]/gu, "");
   const FAMILY = new RegExp(`\\b(tell|message|inform|update|let)\\b.*\\b(son|daughter|beta|beti|family|husband|wife|grandson|granddaughter${contactFirst ? `|${contactFirst}` : ""})\\b|(bata do|batao|bol do|khabar)`, "i");
-  if (!turn.family && !turn.ambulance && FAMILY.test(text)) {
+  if (!turn.family && FAMILY.test(text)) {
     const o = await latestOrder(userId);
     const status = o ? ` Latest medicine order: ${o.status.toLowerCase().replace(/_/g, " ")}${o.confirmedShopName ? ` with ${o.confirmedShopName}` : ""}.` : "";
     const r = await notifyFamily(userId, { kind: "message", force: true, subject: `Message from ${user.name}`, text: `${user.name} asked medKit to tell you: "${text}".${status}` });
@@ -232,7 +224,7 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
   // 3) the user asked to see a doctor, or said yes after we offered an appointment
   const asksDoctor = ASK_APPOINTMENT.test(text) && !(/\?\s*$/.test(text) && !/appointment|book|अपॉइंटमेंट/i.test(text)); // "do I need to see a doctor?" is a question, not a booking
   const wantsAppointment = asksDoctor || (YES_ONLY.test(text) && /appointment|अपॉइंटमेंट/i.test(lastBot));
-  if (wantsAppointment && !turn.appointment && !turn.ambulance && !turn.family) {
+  if (wantsAppointment && !turn.appointment && !turn.family) {
     turn.appointment = await bookAppointment(userId, { reason: text });
     const doc = turn.appointment.doctor ? ` with ${/^dr/i.test(turn.appointment.doctor) ? turn.appointment.doctor : `Dr. ${turn.appointment.doctor}`}` : "";
     answer = hi
@@ -240,9 +232,8 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
       : `I have prepared your appointment request${doc} on WhatsApp. Please press Send, and the clinic will reply with a time.`;
   }
   // 4) any medicine suggestion ends with a doctor reminder
-  if (!turn.ambulance && !turn.appointment && OTC_NAMES.test(answer) && !/doctor|डॉक्टर/i.test(answer)) {
+  if (!EMERGENCY.test(text) && !turn.appointment && OTC_NAMES.test(answer) && !/doctor|डॉक्टर/i.test(answer)) {
     answer += hi ? " कृपया लेने से पहले अपने डॉक्टर से सलाह लें।" : " Please consult your doctor before taking it.";
   }
-  if (turn.ambulance) turn.emergency = true;
-  return { reply: answer, cards: turn.cards, orderId: turn.orderId, ambulance: turn.ambulance, emergency: turn.emergency, family: turn.family, appointment: turn.appointment };
+  return { reply: answer, cards: turn.cards, orderId: turn.orderId, family: turn.family, appointment: turn.appointment };
 }

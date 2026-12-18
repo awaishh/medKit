@@ -12,7 +12,6 @@ import { streetAddress, currentLocation } from "./services/location.js";
 import { signUp, logIn, getMe, updateProfile, resetShareId, publicCard, addSymptom, listSymptoms, deleteSymptom } from "./services/accounts.js";
 import { chat, resetSession } from "./agent/agent.js";
 import { analyzeSymptom } from "./services/symptomAI.js";
-import { bookAmbulance, currentAmbulance, nearestHospitals } from "./services/ambulance.js";
 import { notifyFamily, familyLog } from "./services/family.js";
 import { bookAppointment, listAppointments } from "./services/appointments.js";
 
@@ -91,7 +90,6 @@ export function createApp() {
       loc = await currentLocation(req.userId); // location turned off in the browser
     }
     if (!loc) return res.json({ location: null, nearestShops: [] });
-    nearestHospitals(loc).catch(() => {}); // warm up, so an ambulance can be booked instantly
     await shopsNear(loc); // demo pharmacies follow the patient: medShop moves them close if none is nearby
     const shops = await fetch(`${config.medshopUrl}/api/shops`, { headers: { "X-Partner-Key": config.partnerKey }, signal: AbortSignal.timeout(3000) }).then((r) => r.json()).catch(() => []);
     const nearest = shops
@@ -100,16 +98,6 @@ export function createApp() {
       .sort((a, b) => a.distanceKm - b.distanceKm);
     res.json({ location: loc, nearestShops: nearest });
   });
-
-  // Emergency: nearest hospitals, ambulance (demo dispatch), family contact
-  app.get("/api/emergency", async (req, res) => {
-    const me = await getMe(req.userId);
-    const loc = await currentLocation(req.userId);
-    const [ambulance, hospitals, family] = await Promise.all([currentAmbulance(req.userId), loc ? nearestHospitals(loc) : [], familyLog(req.userId)]);
-    res.json({ ambulance, hospitals, family, location: loc });
-  });
-  app.get("/api/emergency/ambulance", async (req, res) => res.json(await currentAmbulance(req.userId)));
-  app.post("/api/emergency/ambulance", async (req, res) => res.json(await bookAmbulance(req.userId, { reason: req.body?.reason })));
 
   // Family: messages the patient sends, and the log of updates sent to them
   app.get("/api/family", async (req, res) => res.json(await familyLog(req.userId)));
