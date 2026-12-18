@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Siren, Ambulance, PhoneCall, PhoneOff, MessageCircle, Mail, CheckCircle2, Loader2, Hospital, Clock, Pill, AlertTriangle, ShieldAlert } from "lucide-react";
+import { Siren, Ambulance, PhoneCall, PhoneOff, MessageCircle, Mail, CheckCircle2, Loader2, Hospital, Clock, Pill, AlertTriangle, ShieldAlert, Stethoscope, CalendarClock } from "lucide-react";
 import { api } from "@/lib/api";
 import { speak, stopSpeaking } from "@/lib/voice";
 import { cn } from "@/lib/utils";
@@ -149,6 +149,29 @@ export function AmbulanceCard({ a, informed }) {
         </p>
       )}
       <p className="border-t border-white/[0.06] px-4 py-2 text-[11px] text-white/40">Press Send in WhatsApp to request the ambulance. If it is very serious, call 108 as well.</p>
+    </div>
+  );
+}
+
+/** A doctor appointment request: WhatsApp to the clinic with the details ready; the patient presses Send. */
+export function AppointmentCard({ a }) {
+  if (!a) return null;
+  return (
+    <div data-testid="appointment-card" className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#111]">
+      <div className="flex items-center gap-3 px-4 py-3">
+        <span className="flex size-8 items-center justify-center rounded-lg bg-coral/15 text-coral"><Stethoscope className="size-4" /></span>
+        <div className="min-w-0 flex-1">
+          <div className="font-semibold text-white">Doctor appointment{a.doctor ? ` · ${/^dr/i.test(a.doctor) ? a.doctor : `Dr. ${a.doctor}`}` : ""}</div>
+          <div className="flex items-center gap-1 text-xs text-white/45"><CalendarClock className="size-3" /> {a.when} · to clinic {prettyPhone(a.to)}</div>
+        </div>
+      </div>
+      <pre className="mx-4 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg bg-white/[0.04] p-3 font-sans text-xs leading-relaxed text-white/70">{a.message}</pre>
+      <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+        <a href={a.waLink} target="_blank" rel="noreferrer" data-testid="appointment-whatsapp" className={cn("flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-semibold", WA_GREEN)}>
+          <MessageCircle className="size-4" /> Send on WhatsApp
+        </a>
+      </div>
+      <p className="border-t border-white/[0.06] px-4 py-2 text-[11px] text-white/40">Press Send in WhatsApp. The clinic will reply with a time.</p>
     </div>
   );
 }

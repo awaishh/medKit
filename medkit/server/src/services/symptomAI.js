@@ -3,27 +3,7 @@
 // over-the-counter (OTC) products. The model may only pick from these two lists.
 import { completeJSON } from "../ai/index.js";
 import { findMedicine } from "./rag.js";
-
-// Common OTC products (all in the medShop catalogue). Safe-to-mention, label-dose only.
-const OTC = [
-  { name: "Dolo 650 mg", generic: "Paracetamol", for: "fever, headache, body ache, mild pain", note: "1 tablet up to 3 times a day, 6 hours apart; max 3 g a day" },
-  { name: "Crocin 500 mg", generic: "Paracetamol", for: "fever, headache, mild pain", note: "1 tablet up to 4 times a day, 6 hours apart" },
-  { name: "Volini Gel 30 g", generic: "Diclofenac gel", for: "muscle, joint, back, knee or neck pain, sprain (applied on skin)", note: "Apply a thin layer 3 times a day; not on broken skin" },
-  { name: "Digene syrup", generic: "Antacid", for: "acidity, heartburn, gas, upper stomach discomfort", note: "10 ml after meals when needed" },
-  { name: "Okacet 10 mg", generic: "Cetirizine", for: "allergy, sneezing, runny nose, itching, rash", note: "1 tablet at night; may cause sleepiness" },
-  { name: "Otrivin 0.1% nasal drops", generic: "Xylometazoline", for: "blocked nose", note: "2 drops per nostril up to twice a day, max 5 days" },
-  { name: "Electral ORS", generic: "Oral rehydration salts", for: "loose motions, dehydration, weakness from heat or vomiting", note: "1 sachet in 1 litre of water, sip through the day" },
-];
-
-// Health conditions (from the profile) that rule an OTC product out, by generic name
-const AVOID_WITH = {
-  "Paracetamol": /liver|hepat|cirrhosis|alcohol/i,
-  "Diclofenac gel": /kidney|renal|asthma|nsaid|aspirin|ibuprofen|diclofenac/i,
-  "Xylometazoline": /blood pressure|hypertension|\bbp\b|heart|glaucoma|thyroid/i,
-  "Antacid": /kidney|renal/i,
-  "Cetirizine": /kidney|renal/i,
-  "Oral rehydration salts": /kidney|renal|heart failure/i,
-};
+import { OTC, otcSafeFor } from "./otc.js";
 
 const RED_FLAG_PARTS = /chest|head/i;
 
@@ -91,10 +71,8 @@ Rules: never name any medicine outside the two lists. Do not pick an OTC option 
     .filter(Boolean);
 
   const prescribed = [...new Map(pick(ai.prescribed, pool, "name").map((m) => [m.medicineId, m])).values()];
-  const allergy = (user.allergies || "").toLowerCase();
   const otc = [...new Map(pick(ai.otc, OTC, "name").map((o) => [o.name, o])).values()]
-    .filter((o) => !allergy || !allergy.includes(o.generic.toLowerCase().split(" ")[0]))
-    .filter((o) => !AVOID_WITH[o.generic]?.test(`${user.conditions || ""} ${user.allergies || ""}`))
+    .filter((o) => otcSafeFor(user, o))
     .slice(0, 2);
 
   const order = ["low", "see_doctor", "emergency"];

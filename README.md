@@ -76,6 +76,8 @@ For every user message, the most relevant medicines are retrieved (cosine simila
 **Emergency and family (medKit)**
 - Emergency page: book an ambulance, Call 108, call or message the family, nearest hospitals from OpenStreetMap with call and directions
 - Ambulance booking opens WhatsApp to the ambulance service number (`AMBULANCE_WHATSAPP`) with the patient's name, age, blood group, conditions, allergies, address and map link; the patient presses Send
+- Doctor appointments (sidebar, Body check, or "book an appointment" in chat) open WhatsApp to the clinic number (`DOCTOR_WHATSAPP`) with the patient's details, reason, preferred time and current medicines; the patient presses Send
+- For small everyday problems the assistant may suggest one common over-the-counter medicine (checked against allergies and conditions), always ending with "please consult your doctor"
 - A simulated call screen then "calls" the family contact and tells them about the ambulance (no real call is placed)
 - From the chat, by text or voice: "book an ambulance", or a message that sounds like an emergency, which shows the emergency card
 - Family messages: order accepted, out for delivery, delivered or failed, and ambulance requests; "tell my son ..." in the chat opens WhatsApp with the message ready
@@ -137,6 +139,7 @@ cp .env.example medkit/server/.env
 | `PARTNER_KEY` | Shared secret for calls between medKit, medShop and medBook. Put the same long random value in all three `.env` files |
 | `SES_FROM` | Verified Amazon SES sender address for family emails. Leave empty to turn email off (WhatsApp messages still work) |
 | `AMBULANCE_WHATSAPP` | WhatsApp number that receives ambulance requests (default `6201664423`) |
+| `DOCTOR_WHATSAPP` | WhatsApp number of the clinic that receives appointment requests (default `6201664423`) |
 
 `medShop/server/.env` and `medBook/server/.env` need `AWS_REGION`, `AWS_PROFILE`, `PORT`, `WEB_ORIGIN` and the same `PARTNER_KEY` as medKit.
 

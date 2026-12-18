@@ -3,11 +3,13 @@ import { getItem } from "../db/repo.js";
 import { runTurn } from "../ai/index.js";
 import { findMedicine, listCurrentMedicines } from "../services/rag.js";
 import { systemPrompt, factsBlock } from "./prompt.js";
-import { tools, makeExecutor, ASK_AMBULANCE } from "./tools.js";
+import { tools, makeExecutor, ASK_AMBULANCE, ASK_APPOINTMENT } from "./tools.js";
 import { bookAmbulance } from "../services/ambulance.js";
 import { notifyFamily } from "../services/family.js";
 import { latestOrder, createOrder } from "../services/orders.js";
 import { findInCatalog } from "../services/catalog.js";
+import { bookAppointment } from "../services/appointments.js";
+import { OTC_NAMES } from "../services/otc.js";
 
 const sessions = new Map(); // sessionId -> { provider, messages }
 const MAX_MESSAGES = 40;
@@ -80,7 +82,7 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
   }
 
   const user = (await getItem(table("users"), { userId })) || { name: "Friend", age: "", caregiverName: "your family" };
-  const turn = { cards: null, orderId: null, ambulance: false, family: null, emergency: EMERGENCY.test(text), crisis: Boolean(s.crisis) };
+  const turn = { cards: null, orderId: null, ambulance: false, family: null, appointment: null, emergency: EMERGENCY.test(text), crisis: Boolean(s.crisis) };
   const lastBot = textOf([...s.messages].reverse().find((m) => m.role === "assistant" || m.role === "model"));
   const facts = await retrieve(userId, text, turn);
   const hi = lang === "hi-IN";
@@ -190,7 +192,10 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
     executeTool: makeExecutor(userId, text, turn),
     userText: facts ? `${text}\n\n${facts}` : text,
   });
-  let answer = reply || "Sorry, could you say that again?";
+  // drop sentences a small model repeated
+  const seen = new Set();
+  let answer = (reply || "").split(/(?<=[.!?।])\s+/).filter((x) => { const k = x.trim().toLowerCase(); return k && !seen.has(k) && seen.add(k); }).join(" ")
+    || "Sorry, could you say that again?";
 
   // Safety nets for a small model that may forget to call the tool:
   // 1) the user asked for an ambulance, or said yes right after we offered one
@@ -217,6 +222,20 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
         : `I have written your message to ${r.to.split(" ")[0]} on WhatsApp. Please press Send.`;
     }
   }
+  // 3) the user asked to see a doctor, or said yes after we offered an appointment
+  const asksDoctor = ASK_APPOINTMENT.test(text) && !(/\?\s*$/.test(text) && !/appointment|book|अपॉइंटमेंट/i.test(text)); // "do I need to see a doctor?" is a question, not a booking
+  const wantsAppointment = asksDoctor || (YES_ONLY.test(text) && /appointment|अपॉइंटमेंट/i.test(lastBot));
+  if (wantsAppointment && !turn.appointment && !turn.ambulance && !turn.family) {
+    turn.appointment = await bookAppointment(userId, { reason: text });
+    const doc = turn.appointment.doctor ? ` with ${/^dr/i.test(turn.appointment.doctor) ? turn.appointment.doctor : `Dr. ${turn.appointment.doctor}`}` : "";
+    answer = hi
+      ? `मैंने डॉक्टर${doc ? ` (${turn.appointment.doctor})` : ""} से मिलने के लिए व्हाट्सऐप पर अनुरोध तैयार कर दिया है। कृपया भेजें दबाएँ, क्लिनिक समय बताएगा।`
+      : `I have prepared your appointment request${doc} on WhatsApp. Please press Send, and the clinic will reply with a time.`;
+  }
+  // 4) any medicine suggestion ends with a doctor reminder
+  if (!turn.ambulance && !turn.appointment && OTC_NAMES.test(answer) && !/doctor|डॉक्टर/i.test(answer)) {
+    answer += hi ? " कृपया लेने से पहले अपने डॉक्टर से सलाह लें।" : " Please consult your doctor before taking it.";
+  }
   if (turn.ambulance) turn.emergency = true;
-  return { reply: answer, cards: turn.cards, orderId: turn.orderId, ambulance: turn.ambulance, emergency: turn.emergency, family: turn.family };
+  return { reply: answer, cards: turn.cards, orderId: turn.orderId, ambulance: turn.ambulance, emergency: turn.emergency, family: turn.family, appointment: turn.appointment };
 }

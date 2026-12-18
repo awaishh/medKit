@@ -71,7 +71,8 @@ export async function runTurn({ system, messages, tools, executeTool, userText }
       tools: otools,
       stream: false,
       think: false,
-      options: { temperature: 0.2, num_ctx: 8192 },
+      // replies are 1-4 sentences: the cap and repeat penalty stop a small model from looping forever
+      options: { temperature: 0.2, num_ctx: 8192, num_predict: 400, repeat_penalty: 1.15 },
     });
     const msg = r.message;
     messages.push({ role: "assistant", content: msg.content || "", tool_calls: msg.tool_calls });

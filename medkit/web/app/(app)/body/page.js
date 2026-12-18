@@ -245,6 +245,10 @@ function Analysis({ a, callTo, user, onOrder }) {
               <Stethoscope className="mr-1.5 inline size-3.5" />{a.warning || "If it doesn't improve in 2–3 days, see your doctor."}
             </div>
           )}
+          <a href={`/appointments?reason=${encodeURIComponent(a.condition)}`} data-testid="body-appointment"
+            className="flex items-center justify-center gap-1.5 rounded-md border border-white/15 py-2 text-sm font-medium text-white hover:bg-white/[0.04]">
+            <Stethoscope className="size-4 text-coral" /> Book a doctor appointment
+          </a>
         </>
       )}
       <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-white/35"><Info className="mt-px size-3 shrink-0" /> {a.disclaimer}</p>

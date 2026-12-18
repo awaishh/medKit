@@ -13,6 +13,7 @@ import { chat, resetSession } from "./agent/agent.js";
 import { analyzeSymptom } from "./services/symptomAI.js";
 import { bookAmbulance, currentAmbulance, nearestHospitals } from "./services/ambulance.js";
 import { notifyFamily, familyLog } from "./services/family.js";
+import { bookAppointment, listAppointments } from "./services/appointments.js";
 
 // street address for a point (OpenStreetMap reverse geocoding), cached so we ask once per place
 const addrCache = new Map();
@@ -133,6 +134,13 @@ export function createApp() {
     if (text.length < 2) return res.status(400).json({ error: "Please write a message" });
     const me = await getMe(req.userId);
     res.json(await notifyFamily(req.userId, { kind: "message", force: true, subject: `Message from ${me.name}`, text: `${me.name} says: ${text}` }));
+  });
+
+  // Doctor appointments: a WhatsApp request to the clinic, the patient presses Send
+  app.get("/api/appointments", async (req, res) => res.json(await listAppointments(req.userId)));
+  app.post("/api/appointments", async (req, res) => {
+    const b = req.body || {};
+    res.json(await bookAppointment(req.userId, { reason: b.reason, when: b.when, doctor: b.doctor }));
   });
 
   // Symptoms (3D body map)

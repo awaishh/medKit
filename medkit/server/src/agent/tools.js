@@ -3,6 +3,7 @@ import { createOrder, getOrder, latestOrder, resolveItems } from "../services/or
 import { queryByUser } from "../db/repo.js";
 import { bookAmbulance } from "../services/ambulance.js";
 import { notifyFamily } from "../services/family.js";
+import { bookAppointment } from "../services/appointments.js";
 import { table } from "../config.js";
 
 export const tools = [
@@ -44,6 +45,17 @@ export const tools = [
     schema: { type: "object", properties: { reason: { type: "string", description: "what happened, in a few words" } } },
   },
   {
+    name: "book_appointment",
+    description: "Request an appointment with the user's doctor: opens WhatsApp to the clinic with the patient's details. Call it when the user asks to see or book a doctor, or says yes after you offered an appointment.",
+    schema: {
+      type: "object",
+      properties: {
+        reason: { type: "string", description: "why they want to see the doctor, in a few words" },
+        when: { type: "string", description: "preferred day or time if the user said one, e.g. 'tomorrow morning'" },
+      },
+    },
+  },
+  {
     name: "message_family",
     description: "Send a short message to the user's family contact (email and WhatsApp), e.g. when the user says 'tell my son ...'.",
     schema: { type: "object", properties: { message: { type: "string", description: "the message, written for the family member" } }, required: ["message"] },
@@ -57,6 +69,8 @@ export const tools = [
 
 // The user asked for an ambulance themselves ("call an ambulance", "ambulance bhejo").
 export const ASK_AMBULANCE = /\b(ambulance|ambulence|amblance)\b|एम्बुलेंस|एंबुलेंस/i;
+// The user asked to see a doctor ("book an appointment", "doctor se milna hai").
+export const ASK_APPOINTMENT = /\b(appointment|appoinment|apointment)\b|\b(book|see|meet|visit|show)\b.{0,20}\bdoctor\b|\bdoctor\b.{0,15}\b(se milna|ko dikhana|dikhana|appointment)\b|अपॉइंटमेंट|डॉक्टर (से मिलना|को दिखाना)/i;
 const YES = /\b(yes|yeah|yep|yup|ok|okay|sure|confirm|go ahead|please do|order it|do it|haan|han|ha|ji|theek|thik|kar do|karo|bhej do)\b|हाँ|हां|जी|ठीक|कर दो/i;
 
 /**
@@ -104,6 +118,14 @@ export function makeExecutor(userId, lastUserText, turn) {
         await bookAmbulance(userId, { reason: input.reason || lastUserText });
         turn.ambulance = true;
         return { prepared: true, note: "The ambulance request is ready in WhatsApp: tell the user to press Send. Say you are calling their family to tell them, and to call 108 if it is very serious." };
+      }
+      case "book_appointment": {
+        if (!ASK_APPOINTMENT.test(lastUserText) && !YES.test(lastUserText)) {
+          return { error: "The user has not asked for an appointment. Ask 'Shall I book an appointment with your doctor?' first." };
+        }
+        const a = await bookAppointment(userId, { reason: input.reason || lastUserText, when: input.when });
+        turn.appointment = a;
+        return { prepared: true, doctor: a.doctor, when: a.when, note: "The appointment request is ready in WhatsApp: tell the user to press Send. The clinic will reply with a time." };
       }
       case "message_family": {
         const text = String(input.message || "").trim().slice(0, 500);

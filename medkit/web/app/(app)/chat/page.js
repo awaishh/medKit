@@ -9,7 +9,7 @@ import { listenOnce, speak, stopSpeaking, speechSupported } from "@/lib/voice";
 import { getChat, saveChat, newChatId } from "@/lib/chats";
 import MedicineCard from "@/components/MedicineCard";
 import OrderCard from "@/components/OrderCard";
-import { EmergencyCard, AmbulanceCard, FamilyCard, OffPrescriptionCard, CallScreen, familyCallScript, openWhatsApp } from "@/components/EmergencyCards";
+import { EmergencyCard, AmbulanceCard, FamilyCard, AppointmentCard, OffPrescriptionCard, CallScreen, familyCallScript, openWhatsApp } from "@/components/EmergencyCards";
 import { cn } from "@/lib/utils";
 
 const SUGGESTIONS = [
@@ -17,6 +17,8 @@ const SUGGESTIONS = [
   "What medicines do I take?",
   "Which tablet is for blood pressure?",
   "Where is my order?",
+  "I have a headache, what can I take?",
+  "Book an appointment with my doctor",
   "Tell my son about my order",
 ];
 
@@ -162,6 +164,7 @@ function Chat() {
         ...(r.orderId ? [{ role: "order", orderId: r.orderId }] : []),
         ...(r.ambulance ? [{ role: "ambulance" }] : r.emergency ? [{ role: "emergency" }] : []),
         ...(r.family ? [{ role: "family", family: r.family }] : []),
+        ...(r.appointment ? [{ role: "appointment", appointment: r.appointment }] : []),
       ]);
       if (r.ambulance) {
         const a = await api("/api/emergency/ambulance").catch(() => null);
@@ -172,6 +175,7 @@ function Chat() {
         }
       }
       if (r.family?.whatsapp) openWhatsApp(r.family.whatsapp);
+      if (r.appointment?.waLink) openWhatsApp(r.appointment.waLink); // may be blocked as a pop-up: the card has the button
       if (voiceRef.current) {
         setStatus("speaking");
         await speak(r.reply, lang);
@@ -292,6 +296,9 @@ function Chat() {
             if (m.role === "ambulance") {
               return <div key={i} className="pl-10"><AmbulanceCard a={ambulance} informed={informed} /></div>;
             }
+            if (m.role === "appointment") {
+              return <div key={i} className="pl-10"><AppointmentCard a={m.appointment} /></div>;
+            }
             if (m.role === "family") {
               return <div key={i} className="pl-10"><FamilyCard f={m.family} /></div>;
             }
@@ -325,7 +332,7 @@ function Chat() {
         <div className="mx-auto max-w-3xl">
           {error && <p className="mb-2 text-sm text-destructive">{error}</p>}
           {composer}
-          <p className="mt-2 text-center text-[11px] text-white/30">medKit answers only from your prescriptions. It is not a doctor.</p>
+          <p className="mt-2 text-center text-[11px] text-white/30">medKit is not a doctor. Please consult your doctor before taking any new medicine.</p>
         </div>
       </div>
     </div>

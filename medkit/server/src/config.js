@@ -47,6 +47,8 @@ export const config = {
   sesFrom: e.SES_FROM || "",
   // WhatsApp number that receives ambulance requests
   ambulanceWhatsapp: e.AMBULANCE_WHATSAPP || "6201664423",
+  // WhatsApp number of the clinic that receives doctor appointment requests
+  doctorWhatsapp: e.DOCTOR_WHATSAPP || "6201664423",
   demoEmail: e.DEMO_EMAIL || "demo@gmail.com",
   demoPassword: e.DEMO_PASSWORD || "123456",
 };
