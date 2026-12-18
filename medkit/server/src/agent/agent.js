@@ -24,12 +24,16 @@ const EMERGENCY = /chest pain|heart attack|can'?t breathe|cannot breathe|breathl
 const SELF_HARM = /kill (myself|me)|suicide|end (my|this) life|want to die|wanna die|don'?t want to live|no reason to live|hurt myself|harm myself|marna chah|mar jaana chah|mar jaun|jeena nahi|jeene ka mann nahi|aatmahatya|khudkushi|आत्महत्या|मरना चाह|मर जाना|जीना नहीं/i;
 // "I forgot my thyroid tablet": what to do differs per medicine, so a fixed safe answer, never the model's guess
 const MISSED_DOSE = /\b(forgot|forget|missed|miss|skipped|did ?n[o']?t take)\b.*\b(tablets?|dose|medicines?|pills?|goli|dawai|dawa|capsules?|insulin)\b|\b(goli|dawai|dawa|dose)\b.*\b(bhool|bhul|nahi li|nahin li|chhoot|chhut)|(गोली|दवा|दवाई).*(भूल|नहीं ली|छूट)/i;
+// "order it", "book that tablet", "haan wahi": the user means the medicine we just suggested
+const THAT_ONE = /\b(it|that|this|the (tablet|medicine|one|syrup|gel)|same|wahi|wohi|ye|yeh|vo|woh)\b|वही|यही/i;
 // Allergy words in the profile that say nothing about a medicine
 const NOT_A_DRUG = /^(none|nil|no|na|not known|unknown|drugs?|medicines?|tablets?|allerg(y|ies|ic)|food|dust|pollen|and|to|some)$/i;
 const YES_ONLY = /^\s*(yes|yeah|yep|ok|okay|sure|please|haan|han|ha|ji|haan ji|ha ji|हाँ|हां|जी)\b/i;
 // "order me dolo 650", "paracetamol chahiye", "send crocin"
-const ORDER_INTENT = /\b(order|buy|send|deliver|get me|need|want|mangwa|mangwao|mangao|chahiye|bhej|bhejo|dila)\b|मंगवा|चाहिए|भेज/i;
+const ORDER_INTENT = /\b(order|buy|book|send|deliver|get me|need|want|mangwa|mangwao|mangao|chahiye|bhej|bhejo|dila)\b|मंगवा|चाहिए|भेज/i;
 const NO_ONLY = /^\s*(no|nope|nah|don'?t|do not|cancel|nahi|nahin|mat|na)\b|नहीं|मत/i;
+// "15 tablets" -> "a pack of 15 tablets", "100 ml" -> "a 100 ml bottle", "strip" -> "one strip"
+const packOf = (pack = "") => (/bottle|tube|strip|box|sachet/i.test(pack) ? `a ${pack}` : /^\d/.test(pack) ? (/ml\b/i.test(pack) ? `a ${pack} bottle` : /\bg\b|gm\b/i.test(pack) ? `a ${pack} tube` : `a pack of ${pack}`) : `one ${pack || "pack"}`);
 const plain = (x = "") => x.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 // keep deterministic turns in the model's history too, so the conversation stays coherent
@@ -128,36 +132,37 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
     return { ...done(reply), cards: turn.cards };
   }
 
+  // order one pack of a catalogue medicine (asked for by name, or suggested by us) after the user agreed
+  const orderPack = async (p) => {
+    const items = [{ medicineId: `cat_${p.id}`, name: p.brand, strength: p.strength, quantity: 1, offPrescription: true, rx: !!p.rx }];
+    let res;
+    try {
+      res = await createOrder(userId, items);
+    } catch (e) {
+      return done(hi ? "मुझे दवा भेजने के लिए आपकी लोकेशन चाहिए। कृपया ब्राउज़र में लोकेशन चालू करें, या प्रोफ़ाइल में घर का पता डालें।" : e.message);
+    }
+    const reply = hi
+      ? `ठीक है, मैं ${p.label} का एक पैक मंगवा रही हूँ। पास की दुकानों से पूछा जा रहा है।${p.rx ? " डिलीवरी पर पर्ची दिखाने के लिए तैयार रखें।" : ""}`
+      : `Okay, I am ordering ${packOf(p.pack)} of ${p.label}. The nearby shops are being checked, and you will hear updates.${p.rx ? " Please keep the doctor's prescription ready to show at delivery." : ""}`;
+    return { ...done(reply), orderId: res.orderId };
+  };
+
   // 1) a medicine that is not in the prescriptions was offered last turn: order only on a clear yes
   if (s.pendingOrder) {
     const p = s.pendingOrder;
     s.pendingOrder = null;
-    if (YES_ONLY.test(text) || /\b(order it|go ahead|confirm)\b/i.test(text)) {
-      const items = [{ medicineId: `cat_${p.id}`, name: p.brand, strength: p.strength, quantity: 1, offPrescription: true }];
-      let res;
-      try {
-        res = await createOrder(userId, items);
-      } catch (e) {
-        const reply = hi ? "मुझे दवा भेजने के लिए आपकी लोकेशन चाहिए। कृपया ब्राउज़र में लोकेशन चालू करें, या प्रोफ़ाइल में घर का पता डालें।" : e.message;
-        remember(s, text, reply);
-        return { reply, cards: null, orderId: null, family: null };
-      }
-      const reply = hi
-        ? `ठीक है, मैं ${p.label} का एक पैक मंगवा रही हूँ। पास की दुकानों से पूछा जा रहा है।`
-        : `Okay, I am ordering one ${p.pack} of ${p.label}. The nearby shops are being checked, and you will hear updates.`;
-      remember(s, text, reply);
-      return { reply, cards: null, orderId: res.orderId, family: null };
-    }
-    if (NO_ONLY.test(text)) {
-      const reply = hi ? "ठीक है, मैं इसे नहीं मंगवाऊँगी।" : "Okay, I will not order it.";
-      remember(s, text, reply);
-      return { reply, cards: null, orderId: null, family: null };
-    }
+    if (YES_ONLY.test(text) || /\b(order it|go ahead|confirm)\b/i.test(text)) return orderPack(p);
+    if (NO_ONLY.test(text)) return done(hi ? "ठीक है, मैं इसे नहीं मंगवाऊँगी।" : "Okay, I will not order it.");
   }
 
   // 2) the user wants a medicine that is NOT in their prescriptions: explain what it is for and ask
-  if (ORDER_INTENT.test(text) && !EMERGENCY.test(text) && !s.crisis) {
-    const cat = await findInCatalog(text);
+  const orderAsk = (ORDER_INTENT.test(text) && !ASK_APPOINTMENT.test(text)) || (s.suggested && YES_ONLY.test(text));
+  if (orderAsk && !EMERGENCY.test(text) && !s.crisis) {
+    // the medicine named in the message, else the one we suggested last ("ok book me the tablet")
+    const named = await findInCatalog(text);
+    const cat = named || (s.suggested && (THAT_ONE.test(text) || YES_ONLY.test(text)) ? s.suggested : null);
+    const agreed = !named && cat && YES_ONLY.test(text) && /shall i order|order it for you|मंगवा/i.test(lastBot);
+    s.suggested = null;
     const inRx = cat && (turn.cards || []).some((m) => {
       const a = plain(m.name), b = plain(cat.brand), g = plain(m.genericName || "");
       return a.includes(b) || b.includes(a) || (g && plain(cat.generic).includes(g));
@@ -166,6 +171,7 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
     const allergy = cat && !inRx && String(user.allergies || "").split(/[^a-z\u0900-\u097f]+/i)
       .filter((w) => w.length > 3 && !NOT_A_DRUG.test(w))
       .find((w) => `${cat.generic} ${cat.brand}`.toLowerCase().includes(w.toLowerCase()));
+    if (cat && !inRx && agreed && !allergy && !cat.rx) return orderPack(cat);
     if (cat && !inRx) {
       let reply;
       if (allergy) {
@@ -173,14 +179,16 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
           ? `आपकी प्रोफ़ाइल में ${allergy} से एलर्जी लिखी है, और ${cat.label} में ${cat.generic} है। इसलिए मैं इसे नहीं मंगवाऊँगी। कृपया डॉक्टर से पूछें।`
           : `Your profile says you are allergic to ${allergy}, and ${cat.label} contains ${cat.generic}, so I will not order it. Please ask your doctor what to take instead.`;
       } else if (cat.rx) {
+        // prescription-only: explain, warn, and order only after a clear yes
+        s.pendingOrder = { id: cat.id, brand: cat.brand, strength: cat.strength, label: cat.label, pack: cat.pack, rx: true };
         reply = hi
-          ? `${cat.label} आपकी पर्चियों में नहीं मिली। यह ${cat.use} के लिए होती है और डॉक्टर की पर्ची के बिना नहीं मिलती, इसलिए मैं इसे नहीं मंगवा सकती। कृपया डॉक्टर से पूछें या पर्ची अपलोड करें।`
-          : `I could not find ${cat.label} in your prescriptions. It contains ${cat.generic} and is used for ${cat.use}, but it needs a doctor's prescription, so I cannot order it. Please ask your doctor, or upload the prescription in Prescriptions.`;
+          ? `${cat.label} में ${cat.generic} है, यह ${cat.use} के लिए होती है। यह डॉक्टर की पर्ची वाली दवा है, इसे डॉक्टर के कहने पर ही लें, और दुकान डिलीवरी पर पर्ची देख सकती है। क्या मैं ${cat.label} (${cat.pack}, ₹${cat.price}) मंगवा दूँ?`
+          : `${cat.label} contains ${cat.generic} and is used for ${cat.use}. It is a prescription medicine: take it only if your doctor told you to, and the pharmacy may ask to see the prescription at delivery. Shall I order ${packOf(cat.pack)} of ${cat.label} for ₹${cat.price}?`;
       } else {
         s.pendingOrder = { id: cat.id, brand: cat.brand, strength: cat.strength, label: cat.label, pack: cat.pack };
         reply = hi
-          ? `${cat.label} आपकी पर्चियों में नहीं है। इसमें ${cat.generic} है और यह आमतौर पर ${cat.use} के लिए ली जाती है। क्या आप पक्का ${cat.label} (${cat.pack}, ₹${cat.price}) मंगवाना चाहते हैं?`
-          : `I could not find ${cat.label} in your prescriptions. It contains ${cat.generic} and is usually used for ${cat.use}. Are you sure you want me to order one ${cat.pack} of ${cat.label} for ₹${cat.price}?`;
+          ? `${cat.label} में ${cat.generic} है, यह आमतौर पर ${cat.use} के लिए ली जाती है। क्या मैं ${cat.label} (${cat.pack}, ₹${cat.price}) मंगवा दूँ?`
+          : `${cat.label} contains ${cat.generic} and is usually taken for ${cat.use}. Shall I order ${packOf(cat.pack)} of ${cat.label} for ₹${cat.price}?`;
       }
       remember(s, text, reply);
       return {
@@ -201,6 +209,7 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
   const seen = new Set();
   let answer = (reply || "").split(/(?<=[.!?।])\s+/).filter((x) => { const k = x.trim().toLowerCase(); return k && !seen.has(k) && seen.add(k); }).join(" ")
     || "Sorry, could you say that again?";
+  answer = answer.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, "").replace(/\s{2,}/g, " ").trim(); // no emojis in spoken replies
 
   // Safety nets for a small model:
   // 1) anything that sounds like an emergency gets "call 108", even if the model forgot to say it
@@ -231,6 +240,8 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
       ? `मैंने डॉक्टर${doc ? ` (${turn.appointment.doctor})` : ""} से मिलने के लिए व्हाट्सऐप पर अनुरोध तैयार कर दिया है। कृपया भेजें दबाएँ, क्लिनिक समय बताएगा।`
       : `I have prepared your appointment request${doc} on WhatsApp. Please press Send, and the clinic will reply with a time.`;
   }
+  // remember a common medicine we just suggested, so "ok book me the tablet" can order it
+  s.suggested = !EMERGENCY.test(text) && OTC_NAMES.test(answer) ? await findInCatalog(answer.match(OTC_NAMES)[0]) : null;
   // 4) any medicine suggestion ends with a doctor reminder
   if (!EMERGENCY.test(text) && !turn.appointment && OTC_NAMES.test(answer) && !/doctor|डॉक्टर/i.test(answer)) {
     answer += hi ? " कृपया लेने से पहले अपने डॉक्टर से सलाह लें।" : " Please consult your doctor before taking it.";
