@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Search, Minus, Plus, Pill, History, LogIn, LogOut, CheckCircle2, XCircle, Boxes } from "lucide-react";
+import { Search, Minus, Plus, Pill } from "lucide-react";
 import { api, getSession } from "@/lib/api";
 import { useOwner } from "@/lib/useOwner";
 import { CHIPS, chipOf, stockState, sku, medName, rupees } from "@/lib/catalog";
@@ -91,7 +91,7 @@ export default function Inventory() {
 
         {error && <p role="alert" className="rounded-md bg-rx-error-bg px-4 py-2.5 text-sm text-rx-error-ink">{error}</p>}
 
-        <div className="grid gap-8 lg:grid-cols-[1fr_300px]">
+        <div>
           <section aria-label="Medicine list">
             {!shop || !catalog.length ? (
               <p className="py-16 text-center text-sm text-rx-muted">Loading stock…</p>
@@ -142,37 +142,8 @@ export default function Inventory() {
               </div>
             )}
           </section>
-
-          <aside className="h-fit rounded-md border border-rx-line bg-rx-card p-5 lg:sticky lg:top-24" aria-label="Activity log" data-testid="activity">
-            <h2 className="flex items-center gap-2 text-sm font-semibold"><History className="size-4 text-rx-primary" /> Activity log</h2>
-            <p className="mt-1 text-xs text-rx-muted">Every sign-in, order decision and stock change on this pharmacy&apos;s account.</p>
-            <ol className="mt-4 flex flex-col gap-3">
-              {(shop?.activity || []).slice(0, 15).map((a, i) => <ActivityLine key={i} a={a} />)}
-              {!shop?.activity?.length && <li className="text-xs text-rx-muted">Nothing yet.</li>}
-            </ol>
-          </aside>
         </div>
       </main>
     </>
-  );
-}
-
-function ActivityLine({ a }) {
-  const t = new Date(a.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  const [Icon, text, cls] = {
-    signin: [LogIn, "Signed in", "text-rx-muted"],
-    signout: [LogOut, "Signed out", "text-rx-muted"],
-    accepted: [CheckCircle2, `Accepted ${a.code}`, "text-rx-success"],
-    declined: [XCircle, `Declined ${a.code}`, "text-rx-error"],
-    stock: [Boxes, `${a.name}: ${a.from} → ${a.to}`, "text-rx-primary"],
-  }[a.action] || [History, a.action, "text-rx-muted"];
-  return (
-    <li className="flex gap-2.5 text-xs">
-      <Icon className={cn("mt-0.5 size-3.5 shrink-0", cls)} />
-      <div className="min-w-0">
-        <p className="text-rx-ink">{text}</p>
-        <p className="truncate text-rx-muted">{a.by} · {t}</p>
-      </div>
-    </li>
   );
 }
