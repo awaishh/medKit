@@ -11,7 +11,7 @@ import { getOrder, latestOrder, createOrder, resolveItems, handleShopResponse, h
 import { signUp, logIn, getMe, updateProfile, resetShareId, publicCard, addSymptom, listSymptoms, deleteSymptom } from "./services/accounts.js";
 import { chat, resetSession } from "./agent/agent.js";
 import { analyzeSymptom } from "./services/symptomAI.js";
-import { bookAmbulance, cancelAmbulance, currentAmbulance, nearestHospitals } from "./services/ambulance.js";
+import { bookAmbulance, currentAmbulance, nearestHospitals } from "./services/ambulance.js";
 import { notifyFamily, familyLog } from "./services/family.js";
 
 // street address for a point (OpenStreetMap reverse geocoding), cached so we ask once per place
@@ -125,7 +125,6 @@ export function createApp() {
   });
   app.get("/api/emergency/ambulance", async (req, res) => res.json(await currentAmbulance(req.userId)));
   app.post("/api/emergency/ambulance", async (req, res) => res.json(await bookAmbulance(req.userId, { reason: req.body?.reason })));
-  app.post("/api/emergency/ambulance/cancel", async (req, res) => res.json(await cancelAmbulance(req.userId)));
 
   // Family: messages the patient sends, and the log of updates sent to them
   app.get("/api/family", async (req, res) => res.json(await familyLog(req.userId)));

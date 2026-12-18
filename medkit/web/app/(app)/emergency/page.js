@@ -5,7 +5,7 @@ import { Siren, PhoneCall, Ambulance, Hospital, Navigation, Send, Loader2, Messa
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { getSocket, joinRoom } from "@/lib/socket";
-import { AmbulanceCard, FamilyCard, FamilyLog } from "@/components/EmergencyCards";
+import { AmbulanceCard, FamilyCard, FamilyLog, CallScreen, familyCallScript, openWhatsApp, openBlank } from "@/components/EmergencyCards";
 import { cn } from "@/lib/utils";
 
 const QUICK = ["I am not feeling well. Please call me.", "Please come home as soon as you can.", "I have taken my medicines today."];
@@ -14,8 +14,9 @@ export default function EmergencyPage() {
   const { user } = useAuth();
   const [data, setData] = useState(null);
   const [ambulance, setAmbulance] = useState(null);
-  const [confirm, setConfirm] = useState(false);
   const [booking, setBooking] = useState(false);
+  const [call, setCall] = useState(null);
+  const [informed, setInformed] = useState(false);
   const [msg, setMsg] = useState("");
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(null);
@@ -24,7 +25,6 @@ export default function EmergencyPage() {
   const contact = data?.family?.contact;
   const callTo = user.emergencyContactPhone || user.caregiverPhone;
   const who = (contact?.name || user.emergencyContactName || "Family").split(" ")[0];
-  const active = ambulance && !["ARRIVED", "CANCELLED"].includes(ambulance.status);
 
   useEffect(() => {
     api("/api/emergency").then((d) => { setData(d); setAmbulance(d.ambulance); }).catch((e) => setError(e.message));
@@ -38,26 +38,34 @@ export default function EmergencyPage() {
   }, [user.userId]);
 
   async function book() {
+    const win = openBlank(); // opened during the click so the browser allows WhatsApp to open
     setBooking(true);
     setError("");
     try {
-      setAmbulance(await api("/api/emergency/ambulance", { method: "POST", body: JSON.stringify({ reason: "Booked from the Emergency page" }) }));
+      const a = await api("/api/emergency/ambulance", { method: "POST", body: JSON.stringify({ reason: "Booked from the Emergency page" }) });
+      setAmbulance(a);
+      openWhatsApp(a.waLink, win);
+      if (a.family) {
+        setInformed(false);
+        setCall({ name: a.family.name, phone: a.family.phone, text: familyCallScript(user, a.family), label: "Informing family" });
+      }
     } catch (e) {
+      win?.close();
       setError(e.message);
     }
     setBooking(false);
-    setConfirm(false);
-  }
-  async function cancel() {
-    try { setAmbulance(await api("/api/emergency/ambulance/cancel", { method: "POST" })); } catch (e) { setError(e.message); }
   }
   async function sendMessage(text) {
+    const win = openBlank();
     setSending(true);
     setError("");
     try {
-      setSent(await api("/api/family/message", { method: "POST", body: JSON.stringify({ text }) }));
+      const r = await api("/api/family/message", { method: "POST", body: JSON.stringify({ text }) });
+      setSent(r);
       setMsg("");
+      if (r.whatsapp) openWhatsApp(r.whatsapp, win); else win?.close();
     } catch (e) {
+      win?.close();
       setError(e.message);
     }
     setSending(false);
@@ -70,25 +78,15 @@ export default function EmergencyPage() {
       <p className="mt-2 text-white/55">For a real emergency, call 108 first. medKit tells {who} and shows the nearest hospitals.</p>
 
       <div className="mt-8 grid gap-3 sm:grid-cols-3">
-        <a href="tel:108" className="flex flex-col items-center justify-center gap-2 rounded-xl bg-destructive px-4 py-6 text-white transition hover:brightness-110">
+        <a href="tel:108" className="flex flex-col items-center justify-center gap-2 rounded-xl border border-destructive/50 bg-destructive/[0.07] px-4 py-6 text-white transition hover:bg-destructive/15">
           <PhoneCall className="size-7" /><span className="text-lg font-bold">Call 108</span><span className="text-xs text-white/80">Ambulance helpline</span>
         </a>
-        <div className={cn("flex flex-col items-center justify-center gap-2 rounded-xl border px-4 py-6 text-white", active ? "border-white/10 bg-white/[0.03]" : "border-destructive/40 bg-destructive/[0.07]")}>
-          <Ambulance className="size-7 text-destructive" />
-          {active ? (
-            <span className="text-sm text-white/70">Ambulance is coming, see below</span>
-          ) : confirm ? (
-            <>
-              <span className="text-center text-xs text-white/60">Send an ambulance to your current location?</span>
-              <div className="flex gap-2">
-                <button onClick={book} disabled={booking} data-testid="confirm-ambulance" className="rounded-md bg-white px-4 py-1.5 text-sm font-semibold text-black">{booking ? <Loader2 className="size-4 animate-spin" /> : "Yes, send"}</button>
-                <button onClick={() => setConfirm(false)} className="rounded-md border border-white/15 px-3 py-1.5 text-sm">No</button>
-              </div>
-            </>
-          ) : (
-            <button onClick={() => setConfirm(true)} data-testid="book-ambulance" className="text-lg font-bold hover:underline">Book ambulance</button>
-          )}
-        </div>
+        <button onClick={book} disabled={booking} data-testid="book-ambulance"
+          className="flex flex-col items-center justify-center gap-2 rounded-xl bg-destructive px-4 py-6 text-white transition hover:brightness-110 disabled:opacity-70">
+          {booking ? <Loader2 className="size-7 animate-spin" /> : <Ambulance className="size-7" />}
+          <span className="text-lg font-bold">Book ambulance</span>
+          <span className="text-xs text-white/80">Opens WhatsApp with your details</span>
+        </button>
         {callTo ? (
           <a href={`tel:${callTo}`} className="flex flex-col items-center justify-center gap-2 rounded-xl border border-white/10 px-4 py-6 text-white transition hover:bg-white/[0.03]">
             <PhoneCall className="size-7 text-coral" /><span className="text-lg font-bold">Call {who}</span><span className="font-mono text-xs text-white/50">{callTo}</span>
@@ -102,13 +100,14 @@ export default function EmergencyPage() {
 
       {error && <p className="mt-4 text-sm text-destructive">{error}</p>}
 
-      {ambulance && <div className="mt-6"><AmbulanceCard a={ambulance} onCancel={cancel} /></div>}
+      {ambulance && <div className="mt-6"><AmbulanceCard a={ambulance} informed={informed || !call} /></div>}
+      {call && <CallScreen call={call} onClose={() => { setCall(null); setInformed(true); }} />}
 
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
         <section className="rounded-xl border border-white/[0.08] bg-[#111] p-5">
           <h2 className="flex items-center gap-2 font-semibold text-white"><MessageCircle className="size-4 text-coral" /> Message {who}</h2>
           <p className="mt-1 text-sm text-white/45">
-            {contact?.email ? <>Sent by email to {contact.email}, with a WhatsApp button.</> : <>Add {who}&apos;s email in <Link href="/profile" className="text-coral hover:underline">Profile</Link> for automatic emails. WhatsApp works now.</>}
+            WhatsApp opens with your message ready. Just press Send.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             {QUICK.map((q) => (
@@ -147,7 +146,7 @@ export default function EmergencyPage() {
         </section>
       </div>
 
-      <p className="mt-8 flex items-center gap-2 text-xs text-white/35"><Siren className="size-3.5" /> The ambulance booking is a demo: medKit has no ambulance partner yet. Always call 108 in a real emergency.</p>
+      <p className="mt-8 flex items-center gap-2 text-xs text-white/35"><Siren className="size-3.5" /> The ambulance request goes by WhatsApp to the ambulance service. In a very serious emergency, call 108 as well.</p>
     </div>
   );
 }

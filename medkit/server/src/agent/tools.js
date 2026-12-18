@@ -98,9 +98,9 @@ export function makeExecutor(userId, lastUserText, turn) {
         if (!ASK_AMBULANCE.test(lastUserText) && !YES.test(lastUserText)) {
           return { error: "The user has not asked for an ambulance. Ask 'Shall I book an ambulance to your home now?' first." };
         }
-        const a = await bookAmbulance(userId, { reason: input.reason || lastUserText });
+        await bookAmbulance(userId, { reason: input.reason || lastUserText });
         turn.ambulance = true;
-        return { booked: true, status: a.status, hospital: a.hospital.name, etaMins: a.etaMins, note: "Also tell the user to call 108 now. This is a demo dispatch." };
+        return { prepared: true, note: "The ambulance request is ready in WhatsApp: tell the user to press Send. Say you are calling their family to tell them, and to call 108 if it is very serious." };
       }
       case "message_family": {
         const text = String(input.message || "").trim().slice(0, 500);
@@ -108,7 +108,7 @@ export function makeExecutor(userId, lastUserText, turn) {
         const r = await notifyFamily(userId, { kind: "message", force: true, subject: "Message from medKit", text });
         if (!r?.to) return { error: r?.reason || "No family contact in the profile" };
         turn.family = r;
-        return { sentTo: r.to, email: r.email?.ok ? "sent" : "not sent", whatsapp: r.whatsapp ? "link ready" : "no phone" };
+        return { preparedFor: r.to, note: "The message is ready in WhatsApp: tell the user to press Send." };
       }
       case "get_order_status": {
         const o = input.orderId ? await getOrder(input.orderId) : await latestOrder(userId);

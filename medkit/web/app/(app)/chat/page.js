@@ -9,7 +9,7 @@ import { listenOnce, speak, stopSpeaking, speechSupported } from "@/lib/voice";
 import { getChat, saveChat, newChatId } from "@/lib/chats";
 import MedicineCard from "@/components/MedicineCard";
 import OrderCard from "@/components/OrderCard";
-import { EmergencyCard, AmbulanceCard, FamilyCard } from "@/components/EmergencyCards";
+import { EmergencyCard, AmbulanceCard, FamilyCard, OffPrescriptionCard, CallScreen, familyCallScript, openWhatsApp } from "@/components/EmergencyCards";
 import { cn } from "@/lib/utils";
 
 const SUGGESTIONS = [
@@ -45,7 +45,9 @@ function Chat() {
   const [error, setError] = useState("");
   const [loc, setLoc] = useState(null);
   const [now, setNow] = useState(Date.now());
-  const [ambulance, setAmbulance] = useState(null); // live ambulance request (one per patient)
+  const [ambulance, setAmbulance] = useState(null); // latest ambulance request
+  const [call, setCall] = useState(null);           // simulated call to the family
+  const [informed, setInformed] = useState(false);
   const voiceRef = useRef(voiceOn);
   const langRef = useRef(lang);
   const bottomRef = useRef(null);
@@ -118,16 +120,8 @@ function Chat() {
     const onRider = (p) => setOrders((all) => (all[p.orderId] && all[p.orderId].status !== "DELIVERED"
       ? { ...all, [p.orderId]: { ...all[p.orderId], live: p, etaMins: p.leg === "drop" ? p.etaMins : all[p.orderId].etaMins } }
       : all));
-    // live ambulance updates (spoken when the status changes)
-    let lastStatus = "";
-    const onAmbulance = (a) => {
-      setAmbulance(a);
-      if (a.status !== lastStatus) {
-        lastStatus = a.status;
-        if (voiceRef.current && a.status !== "REQUESTED") speak(a.message, langRef.current);
-      }
-    };
-    api("/api/emergency/ambulance").then((a) => { if (a) { lastStatus = a.status; setAmbulance(a); } }).catch(() => {});
+    const onAmbulance = (a) => setAmbulance(a);
+    api("/api/emergency/ambulance").then((a) => a && setAmbulance(a)).catch(() => {});
     s.on("order:update", onUpdate);
     s.on("order:rider", onRider);
     s.on("ambulance:update", onAmbulance);
@@ -164,11 +158,20 @@ function Chat() {
       const r = await api("/api/chat", { method: "POST", body: JSON.stringify({ sessionId: chatId, text, lang }) });
       setMessages((m) => [
         ...m,
-        { role: "assistant", text: r.reply, cards: r.cards?.length && !r.orderId ? r.cards : undefined },
+        { role: "assistant", text: r.reply, cards: r.cards?.length && !r.orderId ? r.cards : undefined, offer: r.offPrescription },
         ...(r.orderId ? [{ role: "order", orderId: r.orderId }] : []),
         ...(r.ambulance ? [{ role: "ambulance" }] : r.emergency ? [{ role: "emergency" }] : []),
         ...(r.family ? [{ role: "family", family: r.family }] : []),
       ]);
+      if (r.ambulance) {
+        const a = await api("/api/emergency/ambulance").catch(() => null);
+        if (a) {
+          setAmbulance(a);
+          openWhatsApp(a.waLink); // may be blocked as a pop-up: the card has the button
+          if (a.family) startCall(a);
+        }
+      }
+      if (r.family?.whatsapp) openWhatsApp(r.family.whatsapp);
       if (voiceRef.current) {
         setStatus("speaking");
         await speak(r.reply, lang);
@@ -179,8 +182,9 @@ function Chat() {
     setStatus("idle");
   }
 
-  async function cancelAmbulance() {
-    try { setAmbulance(await api("/api/emergency/ambulance/cancel", { method: "POST" })); } catch (e) { setError(e.message); }
+  function startCall(a) {
+    setInformed(false);
+    setCall({ name: a.family.name, phone: a.family.phone, text: familyCallScript(user, a.family), label: "Informing family" });
   }
 
   async function onMic() {
@@ -281,14 +285,12 @@ function Chat() {
             if (m.role === "emergency") {
               return (
                 <div key={i} className="pl-10">
-                  {ambulance && !["ARRIVED", "CANCELLED"].includes(ambulance.status)
-                    ? <AmbulanceCard a={ambulance} onCancel={cancelAmbulance} />
-                    : <EmergencyCard user={user} onBooked={(a) => { setAmbulance(a); setMessages((ms) => [...ms, { role: "ambulance" }]); }} />}
+                  <EmergencyCard user={user} onBooked={(a) => { setAmbulance(a); setMessages((ms) => [...ms, { role: "ambulance" }]); if (a.family) startCall(a); }} />
                 </div>
               );
             }
             if (m.role === "ambulance") {
-              return <div key={i} className="pl-10"><AmbulanceCard a={ambulance} onCancel={cancelAmbulance} /></div>;
+              return <div key={i} className="pl-10"><AmbulanceCard a={ambulance} informed={informed} /></div>;
             }
             if (m.role === "family") {
               return <div key={i} className="pl-10"><FamilyCard f={m.family} /></div>;
@@ -298,6 +300,7 @@ function Chat() {
                 <img src="/mark.svg" alt="" className="mt-0.5 size-6 shrink-0" />
                 <div className="min-w-0 flex-1 space-y-4">
                   <p className="text-[15px] leading-7 text-white/85">{m.text}</p>
+                  {m.offer && <OffPrescriptionCard m={m.offer} open={i === messages.length - 1 && status === "idle"} onAnswer={send} />}
                   {m.cards && (
                     <div>
                       <div className="mb-2 flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-white/35"><Pill className="size-3" /> Sources · your prescriptions</div>
@@ -317,6 +320,7 @@ function Chat() {
           <div ref={bottomRef} />
         </div>
       </div>
+      {call && <CallScreen call={call} onClose={() => { setCall(null); setInformed(true); }} />}
       <div className="sticky bottom-0 bg-gradient-to-t from-background via-background to-transparent px-6 pb-5 pt-6">
         <div className="mx-auto max-w-3xl">
           {error && <p className="mb-2 text-sm text-destructive">{error}</p>}

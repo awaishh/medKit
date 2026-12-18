@@ -1,18 +1,16 @@
-// Emergency: nearest hospitals (real OpenStreetMap data) and a demo ambulance dispatch.
-// There is no real ambulance partner, so the dispatch is simulated and always shown next to "Call 108".
-// The ambulance drives the real road route (OSRM) from the hospital to the patient, live on the map.
+// Emergency: nearest hospitals (real OpenStreetMap data) and ambulance requests.
+// An ambulance is requested with a ready-to-send WhatsApp message (patient details + location)
+// to the ambulance service number; the patient presses Send. The family is told as well.
 import crypto from "crypto";
-import { table } from "../config.js";
+import { config, table } from "../config.js";
 import { getItem, setAttr } from "../db/repo.js";
 import { getIO } from "../realtime/socket.js";
 import { DEMO_LOCATION, distanceKm } from "./orders.js";
-import { notifyFamily } from "./family.js";
+import { notifyFamily, whatsappLink } from "./family.js";
 
-const live = new Map(); // userId -> timer handles of a running dispatch
 const hospitalCache = new Map();
 
 const emit = (userId, a) => getIO().to(`user:${userId}`).emit("ambulance:update", a);
-const save = (userId, a) => setAttr(table("users"), { userId }, "ambulance", a);
 
 const OVERPASS = [
   "https://overpass-api.de/api/interpreter",
@@ -76,119 +74,56 @@ export async function nearestHospitals(loc) {
   return list;
 }
 
-async function roadRoute(from, to) {
-  try {
-    const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`, {
-      headers: { "User-Agent": "medkit-demo/1.0" }, signal: AbortSignal.timeout(8000),
-    });
-    const route = (await r.json()).routes?.[0];
-    if (!route) throw new Error("no route");
-    return { coords: route.geometry.coordinates.map(([lng, lat]) => [lat, lng]), km: route.distance / 1000, mins: Math.max(3, Math.round(route.duration / 60)) };
-  } catch {
-    const km = distanceKm(from, to);
-    return { coords: [[from.lat, from.lng], [to.lat, to.lng]], km, mins: Math.max(3, Math.round(km * 2.5)) };
-  }
-}
-
-const STEP_TEXT = {
-  REQUESTED: (a) => `Ambulance requested. Asking ${a.hospital.name}.`,
-  ASSIGNED: (a) => `${a.hospital.name} has sent an ambulance. It will reach you in about ${a.etaMins} minutes.`,
-  ON_THE_WAY: (a) => `The ambulance is on the way. About ${a.etaMins} minutes.`,
-  ARRIVED: () => "The ambulance has arrived at your door.",
-  CANCELLED: () => "The ambulance request was cancelled.",
-};
-
-function setStatus(userId, a, status) {
-  a.status = status;
-  a.message = STEP_TEXT[status](a);
-  a.steps = [...(a.steps || []), { status, at: new Date().toISOString(), message: a.message }];
-  emit(userId, a);
-  return save(userId, a);
-}
-
 /** Current ambulance request (if any) for the user. */
 export async function currentAmbulance(userId) {
   const u = await getItem(table("users"), { userId });
   return u?.ambulance || null;
 }
 
+const mapsLink = (p) => `https://maps.google.com/?q=${p.lat},${p.lng}`;
+
 /**
- * Book an ambulance to the patient's current location (demo dispatch).
- * Only one active request per patient: booking again returns the running one.
+ * Book an ambulance: a ready-to-send WhatsApp message to the ambulance service number with the
+ * patient's details and location. The patient presses Send in WhatsApp. The family is told too.
  */
 export async function bookAmbulance(userId, { reason = "" } = {}) {
-  const user = await getItem(table("users"), { userId });
-  const active = user?.ambulance;
-  if (active && !["ARRIVED", "CANCELLED"].includes(active.status)) return active;
-
-  const home = user?.location?.lat ? user.location : DEMO_LOCATION;
-  const hospitals = await nearestHospitals(home);
-  const h = hospitals[0] || { name: "Nearest hospital", lat: home.lat + 0.018, lng: home.lng - 0.012, phone: null };
-  const route = await roadRoute(h, home);
+  const user = (await getItem(table("users"), { userId })) || {};
+  const home = user.location?.lat ? user.location : DEMO_LOCATION;
+  const hospitals = hospitalCache.get(`${home.lat.toFixed(2)},${home.lng.toFixed(2)}`) || []; // already looked up when the location came in
+  const address = home.address || user.address || "";
+  const why = String(reason || "").replace(/\s+/g, " ").trim().slice(0, 160);
+  const lines = [
+    "EMERGENCY: ambulance needed",
+    `Patient: ${user.name || "medKit user"}${user.age ? `, ${user.age} years` : ""}${user.sex ? `, ${user.sex}` : ""}`,
+    why && `What happened: ${why}`,
+    user.bloodGroup && user.bloodGroup !== "Unknown" && `Blood group: ${user.bloodGroup}`,
+    user.conditions && `Conditions: ${user.conditions}`,
+    user.allergies && `Allergies: ${user.allergies}`,
+    address && `Address: ${address}`,
+    `Location: ${mapsLink(home)}`,
+    user.emergencyContactName && `Family contact: ${user.emergencyContactName}${user.emergencyContactPhone ? ` ${user.emergencyContactPhone}` : ""}`,
+    hospitals[0] && `Nearest hospital: ${hospitals[0].name} (${hospitals[0].distanceKm} km)`,
+    "Sent from medKit",
+  ].filter(Boolean);
+  const message = lines.join("\n");
   const a = {
     ambulanceId: `amb_${crypto.randomBytes(4).toString("hex")}`,
-    demo: true,
-    reason: String(reason || "").slice(0, 200),
-    hospital: { name: h.name, lat: h.lat, lng: h.lng, phone: h.phone || null },
-    home: { lat: home.lat, lng: home.lng, address: home.address || user?.address || "" },
-    unit: `Unit ${100 + crypto.randomInt(0, 900)}`,
-    distanceKm: Math.round(route.km * 10) / 10,
-    etaMins: route.mins,
-    route: route.coords,
+    status: "REQUESTED",
+    via: "whatsapp",
+    to: config.ambulanceWhatsapp,
+    message,
+    waLink: whatsappLink(config.ambulanceWhatsapp, message),
+    family: user.emergencyContactName ? { name: user.emergencyContactName, phone: user.emergencyContactPhone || null } : null,
+    nearestHospital: hospitals[0] ? { name: hospitals[0].name, distanceKm: hospitals[0].distanceKm, phone: hospitals[0].phone || null } : null,
+    home: { lat: home.lat, lng: home.lng, address },
     createdAt: new Date().toISOString(),
   };
-  await setStatus(userId, a, "REQUESTED");
+  await setAttr(table("users"), { userId }, "ambulance", a);
+  emit(userId, a);
   notifyFamily(userId, {
     kind: "ambulance", force: true,
-    subject: `Ambulance requested for ${user?.name || "your family member"}`,
-    text: `${user?.name || "Your family member"} asked for an ambulance through medKit${a.reason ? ` (${a.reason})` : ""}. Location: ${a.home.address || `${home.lat.toFixed(5)}, ${home.lng.toFixed(5)}`} (https://maps.google.com/?q=${home.lat},${home.lng}). Nearest hospital: ${a.hospital.name}. Please call them now.`,
+    subject: `Ambulance requested for ${user.name || "your family member"}`,
+    text: `${user.name || "Your family member"} asked for an ambulance through medKit${why ? ` (${why})` : ""}. Location: ${mapsLink(home)}${address ? ` (${address})` : ""}. Please call them now.`,
   }).catch((e) => console.warn("family notify failed:", e.message));
-  run(userId, a);
-  return a;
-}
-
-// The demo dispatch: assigned after a few seconds, then drives the route (sped up), then arrives.
-function run(userId, a) {
-  stop(userId);
-  const timers = [];
-  live.set(userId, timers);
-  timers.push(setTimeout(() => setStatus(userId, a, "ASSIGNED"), 4000));
-  timers.push(setTimeout(async () => {
-    await setStatus(userId, a, "ON_THE_WAY");
-    const pts = a.route;
-    const total = Math.max(20, Math.min(60, a.etaMins * 4)); // seconds on screen
-    const startEta = a.etaMins;
-    let i = 0;
-    const n = Math.max(1, Math.round(total / 1.5));
-    const iv = setInterval(async () => {
-      i += 1;
-      const k = Math.min(pts.length - 1, Math.round((i / n) * (pts.length - 1)));
-      a.position = { lat: pts[k][0], lng: pts[k][1] };
-      a.etaMins = Math.max(0, Math.round(startEta * (1 - i / n)));
-      emit(userId, a);
-      if (i >= n) {
-        clearInterval(iv);
-        a.position = { lat: a.home.lat, lng: a.home.lng };
-        await setStatus(userId, a, "ARRIVED");
-        live.delete(userId);
-        const u = await getItem(table("users"), { userId });
-        notifyFamily(userId, { kind: "ambulance", force: true, subject: "Ambulance has arrived", text: `The ambulance from ${a.hospital.name} has reached ${u?.name || "your family member"}.` }).catch(() => {});
-      }
-    }, 1500);
-    timers.push(iv);
-  }, 9000));
-}
-
-function stop(userId) {
-  for (const t of live.get(userId) || []) { clearTimeout(t); clearInterval(t); }
-  live.delete(userId);
-}
-
-export async function cancelAmbulance(userId) {
-  const a = await currentAmbulance(userId);
-  if (!a || ["ARRIVED", "CANCELLED"].includes(a.status)) return a;
-  stop(userId);
-  await setStatus(userId, a, "CANCELLED");
-  notifyFamily(userId, { kind: "ambulance", force: true, subject: "Ambulance cancelled", text: "The ambulance request was cancelled from medKit." }).catch(() => {});
   return a;
 }

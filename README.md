@@ -14,7 +14,8 @@ Many elderly patients find it hard to visit a pharmacy, especially in winter, an
 2. **Grounded answers.** The patient speaks naturally ("I need my thyroid medicine"). The assistant answers only from the stored prescriptions and always cites the source, for example: "In your prescription from Dr. S. Sharma dated 2 November 2026, I found Thyronorm 50 mcg, one tablet every morning before breakfast." When a medicine appears in several prescriptions, the latest one is used.
 3. **Ordering with fallback.** After explicit confirmation, the order is sent to the nearest pharmacy. Each pharmacy has a configurable window (60 s by default) to confirm stock and delivery. If it declines or doesn't answer, the next nearest pharmacy is asked.
 4. **Delivery tracking.** When a pharmacy accepts, a delivery job is booked with a rider, and every step (assigned, picked up, on the way, delivered) is shown and spoken to the patient.
-5. **Family and emergencies.** The family contact gets order updates by email (Amazon SES) and a one-tap WhatsApp message. In an emergency the patient (or the assistant) can book an ambulance, see the nearest hospitals and call 108.
+5. **Family and emergencies.** The family contact gets order updates (WhatsApp message ready to send, and email through Amazon SES when set up). In an emergency the patient, by typing, speaking or tapping, books an ambulance through a ready-made WhatsApp request, and the family is called and told.
+6. **Medicines without a prescription.** If the patient asks for a medicine that is not in their prescriptions, medKit says so, explains what the medicine is used for and orders it only after they confirm. Prescription-only medicines (antibiotics, BP, thyroid, diabetes and similar) are never ordered without a prescription.
 
 ## System architecture
 
@@ -73,10 +74,11 @@ For every user message, the most relevant medicines are retrieved (cosine simila
 - Activity log of sign-ins, order decisions (with who made them) and stock changes
 
 **Emergency and family (medKit)**
-- Emergency page: Call 108, book an ambulance to the current location, call or message the family, nearest hospitals from OpenStreetMap with call and directions
-- Ambulance tracker: the ambulance drives the real road route to the patient on a live map, with spoken updates (demo dispatch; there is no real ambulance partner)
-- The assistant offers an ambulance when a message sounds like an emergency and books it after a yes, or when the patient asks for one
-- Family updates: order accepted, out for delivery, delivered or failed, and ambulance bookings, sent to the emergency contact by email and as a WhatsApp message; the patient can also say "tell my son ..." in the chat
+- Emergency page: book an ambulance, Call 108, call or message the family, nearest hospitals from OpenStreetMap with call and directions
+- Ambulance booking opens WhatsApp to the ambulance service number (`AMBULANCE_WHATSAPP`) with the patient's name, age, blood group, conditions, allergies, address and map link; the patient presses Send
+- A simulated call screen then "calls" the family contact and tells them about the ambulance (no real call is placed)
+- From the chat, by text or voice: "book an ambulance", or a message that sounds like an emergency, which shows the emergency card
+- Family messages: order accepted, out for delivery, delivered or failed, and ambulance requests; "tell my son ..." in the chat opens WhatsApp with the message ready
 
 **Delivery captain app (medBook)**
 - Mobile-first app in a phone frame, with email + password login and sign-up
@@ -134,6 +136,7 @@ cp .env.example medkit/server/.env
 | `AUTH_SECRET` | Secret used to sign login tokens (use a long random value) |
 | `PARTNER_KEY` | Shared secret for calls between medKit, medShop and medBook. Put the same long random value in all three `.env` files |
 | `SES_FROM` | Verified Amazon SES sender address for family emails. Leave empty to turn email off (WhatsApp messages still work) |
+| `AMBULANCE_WHATSAPP` | WhatsApp number that receives ambulance requests (default `6201664423`) |
 
 `medShop/server/.env` and `medBook/server/.env` need `AWS_REGION`, `AWS_PROFILE`, `PORT`, `WEB_ORIGIN` and the same `PARTNER_KEY` as medKit.
 

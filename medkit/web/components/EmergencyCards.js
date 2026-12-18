@@ -1,34 +1,103 @@
 "use client";
-import { useState } from "react";
-import dynamic from "next/dynamic";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Siren, Ambulance, PhoneCall, MessageCircle, Mail, CheckCircle2, AlertTriangle, Loader2, Hospital, X, Clock } from "lucide-react";
+import { Siren, Ambulance, PhoneCall, PhoneOff, MessageCircle, Mail, CheckCircle2, Loader2, Hospital, Clock, Pill, AlertTriangle, ShieldAlert } from "lucide-react";
 import { api } from "@/lib/api";
+import { speak, stopSpeaking } from "@/lib/voice";
 import { cn } from "@/lib/utils";
 
-const MapView = dynamic(() => import("@/components/MapView"), { ssr: false, loading: () => <div className="h-full animate-pulse bg-white/5" /> });
+const WA_GREEN = "bg-[#25d366] text-black hover:brightness-105";
+const prettyPhone = (p = "") => {
+  const d = String(p).replace(/\D/g, "").slice(-10);
+  return d.length === 10 ? `+91 ${d.slice(0, 5)} ${d.slice(5)}` : p;
+};
 
-const STEPS = ["REQUESTED", "ASSIGNED", "ON_THE_WAY", "ARRIVED"];
-const TITLE = { REQUESTED: "Ambulance requested", ASSIGNED: "Ambulance assigned", ON_THE_WAY: "Ambulance on the way", ARRIVED: "Ambulance arrived", CANCELLED: "Ambulance cancelled" };
+/**
+ * Open WhatsApp. Pass a window opened during the click (see openBlank) so pop-up blockers allow it;
+ * otherwise we try a normal pop-up and the card's button is the fallback.
+ */
+export function openWhatsApp(link, win) {
+  if (!link) return false;
+  if (win && !win.closed) { win.location.href = link; return true; }
+  return !!window.open(link, "_blank");
+}
+export const openBlank = () => window.open("about:blank", "_blank");
 
-/** Shown when the chat sounds like an emergency: book an ambulance, call 108, call the family. */
+/** Script for the simulated call that tells the family about the ambulance. */
+export function familyCallScript(user, family) {
+  const first = (family?.name || "").split(" ")[0] || "there";
+  const patient = user.name?.split(" ")[0] || "your family member";
+  const them = user.sex === "Female" ? "her" : user.sex === "Male" ? "him" : "them";
+  return `Hello ${first}, this is medKit calling for ${user.name}. ${patient} has asked for an ambulance just now. The request has been sent with ${user.sex === "Female" ? "her" : user.sex === "Male" ? "his" : "their"} location. Please call ${patient} or reach ${them} as soon as you can.`;
+}
+
+/** Simulated phone call screen (no real call is placed). */
+export function CallScreen({ call, onClose }) {
+  const [phase, setPhase] = useState("ringing"); // ringing | talking | ended
+  const [secs, setSecs] = useState(0);
+  const closed = useRef(false);
+
+  useEffect(() => {
+    closed.current = false;
+    let tick;
+    const ring = setTimeout(async () => {
+      if (closed.current) return;
+      setPhase("talking");
+      tick = setInterval(() => setSecs((s) => s + 1), 1000);
+      await speak(call.text, call.lang || "en-IN").catch(() => {});
+      if (closed.current) return;
+      setPhase("ended");
+      clearInterval(tick);
+      setTimeout(() => !closed.current && onClose(), 1800);
+    }, 2600);
+    return () => { closed.current = true; clearTimeout(ring); clearInterval(tick); stopSpeaking(); };
+  }, [call, onClose]);
+
+  const hang = () => { closed.current = true; stopSpeaking(); onClose(); };
+  const initials = call.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm" role="dialog" aria-label={`Calling ${call.name}`} data-testid="call-screen">
+      <div className="flex w-[320px] flex-col items-center rounded-[2rem] border border-white/10 bg-gradient-to-b from-[#1b1b1b] to-[#0b0b0b] px-6 pb-8 pt-10 text-center shadow-2xl">
+        <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-white/40">{call.label || "Informing family"}</p>
+        <div className="relative mt-8 flex size-28 items-center justify-center">
+          {phase === "ringing" && <><span className="absolute inset-0 animate-ping rounded-full bg-success/25" /><span className="absolute -inset-3 animate-pulse rounded-full border border-success/30" /></>}
+          <span className="relative flex size-24 items-center justify-center rounded-full bg-coral/20 text-3xl font-bold text-coral">{initials}</span>
+        </div>
+        <h2 className="mt-6 text-2xl font-bold text-white">{call.name}</h2>
+        {call.phone && <p className="font-mono text-sm text-white/45">{prettyPhone(call.phone)}</p>}
+        <p className={cn("mt-3 text-sm", phase === "talking" ? "text-success" : "text-white/60")} data-testid="call-status">
+          {phase === "ringing" ? "Calling…" : phase === "talking" ? `Connected · 0:${String(secs).padStart(2, "0")}` : "Call ended"}
+        </p>
+        {phase !== "ringing" && <p className="mt-4 rounded-xl bg-white/[0.04] px-3 py-2 text-left text-xs leading-relaxed text-white/65">“{call.text}”</p>}
+        <button onClick={hang} aria-label="End call" className="mt-8 flex size-14 items-center justify-center rounded-full bg-destructive text-white shadow-lg transition hover:brightness-110">
+          <PhoneOff className="size-6" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Shown when the chat sounds like an emergency. */
 export function EmergencyCard({ user, onBooked }) {
-  const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const callTo = user.emergencyContactPhone || user.caregiverPhone;
   const who = (user.emergencyContactName || user.caregiverName || "Family").split(" ")[0];
 
   async function book() {
+    const win = openBlank(); // opened during the click so WhatsApp isn't blocked
     setBusy(true);
     setError("");
     try {
-      onBooked?.(await api("/api/emergency/ambulance", { method: "POST", body: JSON.stringify({ reason: "Booked from chat" }) }));
+      const a = await api("/api/emergency/ambulance", { method: "POST", body: JSON.stringify({ reason: "Asked for help in the chat" }) });
+      openWhatsApp(a.waLink, win);
+      onBooked?.(a);
     } catch (e) {
+      win?.close();
       setError(e.message);
     }
     setBusy(false);
-    setConfirm(false);
   }
 
   return (
@@ -37,87 +106,70 @@ export function EmergencyCard({ user, onBooked }) {
         <span className="flex size-8 items-center justify-center rounded-lg bg-destructive/20 text-destructive"><Siren className="size-4" /></span>
         <div className="flex-1">
           <div className="font-semibold text-white">Need help right now?</div>
-          <div className="text-xs text-white/55">If this is serious, call 108 first.</div>
+          <div className="text-xs text-white/55">Book an ambulance on WhatsApp, or call 108.</div>
         </div>
       </div>
       <div className="grid gap-2 px-4 pb-4 sm:grid-cols-3">
-        <a href="tel:108" className="flex items-center justify-center gap-1.5 rounded-md bg-destructive py-2.5 text-sm font-semibold text-white"><PhoneCall className="size-4" /> Call 108</a>
-        {confirm ? (
-          <button onClick={book} disabled={busy} data-testid="confirm-ambulance" className="flex items-center justify-center gap-1.5 rounded-md bg-white py-2.5 text-sm font-semibold text-black">
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <><Ambulance className="size-4" /> Yes, send it</>}
-          </button>
-        ) : (
-          <button onClick={() => setConfirm(true)} data-testid="book-ambulance" className="flex items-center justify-center gap-1.5 rounded-md border border-white/15 py-2.5 text-sm font-semibold text-white hover:bg-white/5"><Ambulance className="size-4" /> Book ambulance</button>
-        )}
+        <button onClick={book} disabled={busy} data-testid="book-ambulance" className="flex items-center justify-center gap-1.5 rounded-md bg-destructive py-2.5 text-sm font-semibold text-white">
+          {busy ? <Loader2 className="size-4 animate-spin" /> : <><Ambulance className="size-4" /> Book ambulance</>}
+        </button>
+        <a href="tel:108" className="flex items-center justify-center gap-1.5 rounded-md border border-white/15 py-2.5 text-sm font-semibold text-white hover:bg-white/5"><PhoneCall className="size-4" /> Call 108</a>
         {callTo ? <a href={`tel:${callTo}`} className="flex items-center justify-center gap-1.5 rounded-md border border-white/15 py-2.5 text-sm text-white hover:bg-white/5"><PhoneCall className="size-4" /> Call {who}</a>
           : <Link href="/profile" className="flex items-center justify-center rounded-md border border-white/15 py-2.5 text-sm text-white/70">Add emergency contact</Link>}
       </div>
-      {confirm && !busy && <p className="px-4 pb-3 text-xs text-white/60">An ambulance will be sent to your current location and {who} will be told.</p>}
       {error && <p className="px-4 pb-3 text-xs text-destructive">{error}</p>}
     </div>
   );
 }
 
-/** Live ambulance tracker (updates come over the socket). */
-export function AmbulanceCard({ a, onCancel }) {
+/** The ambulance request: ready-to-send WhatsApp message, call buttons, family status. */
+export function AmbulanceCard({ a, informed }) {
   if (!a) return null;
-  const stage = STEPS.indexOf(a.status);
-  const done = a.status === "ARRIVED";
-  const cancelled = a.status === "CANCELLED";
   return (
-    <div data-testid="ambulance-card" data-status={a.status} className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#111]">
+    <div data-testid="ambulance-card" className="overflow-hidden rounded-xl border border-destructive/40 bg-[#111]">
       <div className="flex items-center gap-3 px-4 py-3">
-        <span className={cn("flex size-8 items-center justify-center rounded-lg", done ? "bg-success/15 text-success" : cancelled ? "bg-white/10 text-white/50" : "bg-destructive/15 text-destructive")}>
-          <Ambulance className="size-4" />
-        </span>
+        <span className="flex size-8 items-center justify-center rounded-lg bg-destructive/15 text-destructive"><Ambulance className="size-4" /></span>
         <div className="min-w-0 flex-1">
-          <div className="font-semibold text-white">{TITLE[a.status] || "Ambulance"}</div>
-          <div className="truncate text-xs text-white/45">{a.hospital?.name}{a.unit ? ` · ${a.unit}` : ""}</div>
+          <div className="font-semibold text-white">Ambulance request</div>
+          <div className="text-xs text-white/45">To ambulance service · {prettyPhone(a.to)} · {new Date(a.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>
         </div>
-        {!done && !cancelled && a.etaMins != null && <span className="rounded-md bg-destructive/15 px-2 py-1 font-mono text-xs font-semibold text-destructive">{a.etaMins} min</span>}
       </div>
-      {!cancelled && (
-        <div className="flex gap-1 px-4 pb-3">
-          {STEPS.map((s, i) => <div key={s} className={cn("h-1 flex-1 rounded-full", i <= stage ? "bg-destructive" : "bg-white/10")} />)}
-        </div>
-      )}
-      {!cancelled && a.home && a.hospital && (
-        <div className="map-dark h-52 border-t border-white/[0.06]">
-          <MapView pickup={{ ...a.hospital, label: a.hospital.name }} drop={{ ...a.home, label: "You" }} route={a.route} pickupEmoji="🏥" riderEmoji="🚑"
-            rider={a.position || (a.status === "ARRIVED" ? a.home : null)} />
-        </div>
-      )}
-      <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] px-4 py-3">
-        <a href="tel:108" className="flex items-center gap-1.5 rounded-md bg-destructive px-3 py-1.5 text-xs font-semibold text-white"><PhoneCall className="size-3.5" /> Call 108</a>
-        {a.hospital?.phone && <a href={`tel:${a.hospital.phone}`} className="flex items-center gap-1.5 rounded-md border border-white/15 px-3 py-1.5 text-xs text-white"><Hospital className="size-3.5" /> Call hospital</a>}
-        {!done && !cancelled && onCancel && <button onClick={onCancel} className="ml-auto flex items-center gap-1 text-xs text-white/50 hover:text-white"><X className="size-3.5" /> Cancel</button>}
+      <pre className="mx-4 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg bg-white/[0.04] p-3 font-sans text-xs leading-relaxed text-white/70">{a.message}</pre>
+      <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+        <a href={a.waLink} target="_blank" rel="noreferrer" data-testid="ambulance-whatsapp" className={cn("flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-semibold", WA_GREEN)}>
+          <MessageCircle className="size-4" /> Send on WhatsApp
+        </a>
+        <a href="tel:108" className="flex items-center gap-1.5 rounded-md bg-destructive px-3 py-2 text-sm font-semibold text-white"><PhoneCall className="size-4" /> Call 108</a>
+        {a.nearestHospital?.phone && <a href={`tel:${a.nearestHospital.phone}`} className="flex items-center gap-1.5 rounded-md border border-white/15 px-3 py-2 text-sm text-white"><Hospital className="size-4" /> {a.nearestHospital.name}</a>}
       </div>
-      {a.demo && <p className="flex items-center gap-1.5 border-t border-white/[0.06] px-4 py-2 text-[11px] text-white/40"><AlertTriangle className="size-3" /> Demo dispatch: no real ambulance is sent. In a real emergency call 108.</p>}
+      {a.family && (
+        <p className="flex items-center gap-1.5 border-t border-white/[0.06] px-4 py-2.5 text-xs text-white/60" data-testid="family-informed">
+          {informed ? <CheckCircle2 className="size-3.5 text-success" /> : <Loader2 className="size-3.5 animate-spin" />}
+          {informed ? `${a.family.name} was called and told.` : `Calling ${a.family.name} to tell them…`}
+        </p>
+      )}
+      <p className="border-t border-white/[0.06] px-4 py-2 text-[11px] text-white/40">Press Send in WhatsApp to request the ambulance. If it is very serious, call 108 as well.</p>
     </div>
   );
 }
 
-/** Receipt for an update sent to the family: email status and a one-tap WhatsApp button. */
+/** A message for the family: opens WhatsApp with the text ready; the patient presses Send. */
 export function FamilyCard({ f }) {
   if (!f) return null;
   return (
     <div data-testid="family-card" className="rounded-xl border border-white/[0.08] bg-[#111] px-4 py-3">
       <div className="flex items-start gap-3">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-coral/10 text-coral"><MessageCircle className="size-4" /></span>
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#25d366]/15 text-[#25d366]"><MessageCircle className="size-4" /></span>
         <div className="min-w-0 flex-1">
           <div className="text-sm font-semibold text-white">Message for {f.to}</div>
           <p className="mt-0.5 text-sm text-white/60">{f.text}</p>
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-            {f.email ? (
-              f.email.ok
-                ? <span className="flex items-center gap-1 text-success"><CheckCircle2 className="size-3.5" /> Email sent to {f.email.to}</span>
-                : <span className="flex items-center gap-1 text-white/45" title={f.email.reason}><Mail className="size-3.5" /> Email not sent</span>
-            ) : <span className="flex items-center gap-1 text-white/40"><Mail className="size-3.5" /> No email in profile</span>}
+          <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs">
             {f.whatsapp && (
-              <a href={f.whatsapp} target="_blank" rel="noreferrer" className="flex items-center gap-1 rounded-md bg-[#25d366] px-2.5 py-1 font-semibold text-black">
-                <MessageCircle className="size-3.5" /> Send on WhatsApp
+              <a href={f.whatsapp} target="_blank" rel="noreferrer" data-testid="family-whatsapp" className={cn("flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold", WA_GREEN)}>
+                <MessageCircle className="size-4" /> Open WhatsApp &amp; send
               </a>
             )}
+            {f.email?.ok && <span className="flex items-center gap-1 text-success"><Mail className="size-3.5" /> Also emailed</span>}
           </div>
         </div>
       </div>
@@ -125,8 +177,36 @@ export function FamilyCard({ f }) {
   );
 }
 
+/** A medicine that is not in the patient's prescriptions: what it is for, and yes / no. */
+export function OffPrescriptionCard({ m, onAnswer, open }) {
+  if (!m) return null;
+  return (
+    <div data-testid="offrx-card" className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#111]">
+      <div className="flex gap-3 p-4">
+        {m.imageUrl ? <img src={m.imageUrl} alt="" className="size-14 shrink-0 rounded-md bg-white/90 object-contain" /> : <span className="flex size-14 items-center justify-center rounded-md bg-white/5"><Pill className="size-5 text-white/40" /></span>}
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-white">{m.name}</span>
+            {m.rx
+              ? <span className="flex items-center gap-1 rounded-full bg-destructive/15 px-2 py-0.5 text-[11px] font-medium text-destructive"><ShieldAlert className="size-3" /> Needs a prescription</span>
+              : <span className="flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-medium text-warning"><AlertTriangle className="size-3" /> Not in your prescriptions</span>}
+          </div>
+          <p className="mt-1 text-sm text-white/60">Contains {m.generic}. Usually used for {m.use}.</p>
+          <p className="mt-1 font-mono text-xs text-white/40">{m.pack} · ₹{m.price}</p>
+        </div>
+      </div>
+      {!m.rx && open && (
+        <div className="flex gap-2 border-t border-white/[0.06] px-4 py-3">
+          <button onClick={() => onAnswer("Yes, order it")} data-testid="offrx-yes" className="rounded-md bg-coral px-4 py-1.5 text-sm font-semibold text-black">Yes, order it</button>
+          <button onClick={() => onAnswer("No")} data-testid="offrx-no" className="rounded-md border border-white/15 px-4 py-1.5 text-sm text-white">No</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function FamilyLog({ log }) {
-  if (!log?.length) return <p className="text-sm text-white/40">Nothing sent yet. Order updates and emergencies are shared automatically.</p>;
+  if (!log?.length) return <p className="text-sm text-white/40">Nothing yet. Order updates and ambulance requests are shared automatically.</p>;
   return (
     <ol className="space-y-3">
       {log.slice(0, 8).map((f, i) => (
@@ -136,7 +216,7 @@ export function FamilyLog({ log }) {
             <p className="text-white/80">{f.text}</p>
             <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-white/40">
               {new Date(f.at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
-              {f.email && <span className={f.email.ok ? "text-success" : ""}>{f.email.ok ? "emailed" : "email not sent"}</span>}
+              {f.email?.ok && <span className="text-success">emailed</span>}
               {f.whatsapp && <a href={f.whatsapp} target="_blank" rel="noreferrer" className="text-[#25d366] hover:underline">WhatsApp</a>}
             </p>
           </div>

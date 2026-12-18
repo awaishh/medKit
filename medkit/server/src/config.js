@@ -45,6 +45,8 @@ export const config = {
   partnerKey: e.PARTNER_KEY || "dev-partner-key",
   // verified Amazon SES sender address for family emails (empty = email off, WhatsApp links still work)
   sesFrom: e.SES_FROM || "",
+  // WhatsApp number that receives ambulance requests
+  ambulanceWhatsapp: e.AMBULANCE_WHATSAPP || "6201664423",
   demoEmail: e.DEMO_EMAIL || "demo@gmail.com",
   demoPassword: e.DEMO_PASSWORD || "123456",
 };
