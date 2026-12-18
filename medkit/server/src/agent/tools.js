@@ -1,6 +1,8 @@
 import { findMedicine, listCurrentMedicines, brief } from "../services/rag.js";
 import { createOrder, getOrder, latestOrder, resolveItems } from "../services/orders.js";
 import { queryByUser } from "../db/repo.js";
+import { bookAmbulance } from "../services/ambulance.js";
+import { notifyFamily } from "../services/family.js";
 import { table } from "../config.js";
 
 export const tools = [
@@ -37,12 +39,24 @@ export const tools = [
     },
   },
   {
+    name: "book_ambulance",
+    description: "Book an ambulance to the user's current location. Call it when the user asks for an ambulance, or says yes after you offered one.",
+    schema: { type: "object", properties: { reason: { type: "string", description: "what happened, in a few words" } } },
+  },
+  {
+    name: "message_family",
+    description: "Send a short message to the user's family contact (email and WhatsApp), e.g. when the user says 'tell my son ...'.",
+    schema: { type: "object", properties: { message: { type: "string", description: "the message, written for the family member" } }, required: ["message"] },
+  },
+  {
     name: "get_order_status",
     description: "Get the status of the user's order (latest order if no orderId).",
     schema: { type: "object", properties: { orderId: { type: "string" } } },
   },
 ];
 
+// The user asked for an ambulance themselves ("call an ambulance", "ambulance bhejo").
+export const ASK_AMBULANCE = /\b(ambulance|ambulence|amblance)\b|एम्बुलेंस|एंबुलेंस/i;
 const YES = /\b(yes|yeah|yep|yup|ok|okay|sure|confirm|go ahead|please do|order it|do it|haan|han|ha|ji|theek|thik|kar do|karo|bhej do)\b|हाँ|हां|जी|ठीक|कर दो/i;
 
 /**
@@ -78,6 +92,23 @@ export function makeExecutor(userId, lastUserText, turn) {
         turn.orderId = res.orderId;
         turn.cards = items.map((i) => brief(meds.find((m) => m.medicineId === i.medicineId)));
         return { ...res, items };
+      }
+      case "book_ambulance": {
+        // safety net like place_order: only on an explicit request or a yes
+        if (!ASK_AMBULANCE.test(lastUserText) && !YES.test(lastUserText)) {
+          return { error: "The user has not asked for an ambulance. Ask 'Shall I book an ambulance to your home now?' first." };
+        }
+        const a = await bookAmbulance(userId, { reason: input.reason || lastUserText });
+        turn.ambulance = true;
+        return { booked: true, status: a.status, hospital: a.hospital.name, etaMins: a.etaMins, note: "Also tell the user to call 108 now. This is a demo dispatch." };
+      }
+      case "message_family": {
+        const text = String(input.message || "").trim().slice(0, 500);
+        if (!text) return { error: "Empty message" };
+        const r = await notifyFamily(userId, { kind: "message", force: true, subject: "Message from medKit", text });
+        if (!r?.to) return { error: r?.reason || "No family contact in the profile" };
+        turn.family = r;
+        return { sentTo: r.to, email: r.email?.ok ? "sent" : "not sent", whatsapp: r.whatsapp ? "link ready" : "no phone" };
       }
       case "get_order_status": {
         const o = input.orderId ? await getOrder(input.orderId) : await latestOrder(userId);

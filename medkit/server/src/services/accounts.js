@@ -10,7 +10,7 @@ const T = { users: table("users"), logins: table("logins"), symptoms: table("sym
 // Filled on the profile page (not at sign-up). REQUIRED ones are needed for a complete profile.
 export const PROFILE_FIELDS = [
   "name", "phone", "age", "sex", "bloodGroup", "address", "allergies", "conditions",
-  "emergencyContactName", "emergencyContactPhone", "caregiverName", "caregiverPhone",
+  "emergencyContactName", "emergencyContactPhone", "emergencyContactEmail", "familyUpdates", "caregiverName", "caregiverPhone",
   "doctorName", "language",
 ];
 export const REQUIRED_FIELDS = ["name", "age", "sex", "address", "emergencyContactName", "emergencyContactPhone"];
@@ -66,6 +66,11 @@ export async function updateProfile(userId, body = {}) {
     }
     if (f === "sex" && !SEX.includes(v)) throw httpError(400, "Please choose Female, Male or Other");
     if (f === "bloodGroup" && !BLOOD.includes(v)) throw httpError(400, "Unknown blood group");
+    if (f === "emergencyContactEmail") {
+      v = normalizeEmail(v);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw httpError(400, "Please enter a valid email for the emergency contact");
+    }
+    if (f === "familyUpdates" && !["On", "Off"].includes(v)) throw httpError(400, "Family updates must be On or Off");
     const isPhone = f === "phone" || f.endsWith("Phone");
     if (isPhone && normalizePhone(v).length !== 10) throw httpError(400, "Phone numbers must have 10 digits");
     if (isPhone) v = normalizePhone(v);

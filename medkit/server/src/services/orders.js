@@ -4,14 +4,29 @@ import { v4 as uuid } from "uuid";
 import { config, table } from "../config.js";
 import { putItem, getItem, scanAll, queryByUser } from "../db/repo.js";
 import { getIO } from "../realtime/socket.js";
+import { notifyFamily } from "./family.js";
 
 const pending = new Map(); // `${orderId}:${shopId}` -> { resolve, timer }
 const userRoom = (u) => `user:${u}`;
 
-const say = (order, status, message, extra = {}) =>
+// what the family hears about an order (third person, key moments only)
+const itemsText = (o) => (o.items || []).map((i) => `${i.name} ${i.strength || ""}`.trim()).join(", ") || "medicines";
+const FAMILY_TEXT = {
+  CONFIRMED: (o, x) => [`Medicine order accepted`, `${o.patientName}'s medicine order (${itemsText(o)}) was accepted by ${x.shopName}.${o.total ? ` Total ₹${o.total}, to pay on delivery.` : ""}`],
+  ON_THE_WAY: (o, x) => [`Medicines on the way`, `${x.riderName || "The delivery partner"} is bringing ${o.patientName}'s medicines (${itemsText(o)})${x.etaMins ? `, about ${x.etaMins} minutes away` : ""}.`],
+  DELIVERED: (o) => [`Medicines delivered`, `${o.patientName}'s medicines (${itemsText(o)}) have been delivered.`],
+  FAILED: (o) => [`Medicine order could not be placed`, `${o.patientName}'s medicine order (${itemsText(o)}) could not be placed with any nearby pharmacy. Please help them get it.`],
+};
+
+function say(order, status, message, extra = {}) {
   getIO().to(userRoom(order.userId)).emit("order:update", {
     orderId: order.orderId, status, message, at: new Date().toISOString(), ...extra,
   });
+  if (FAMILY_TEXT[status]) {
+    const [subject, text] = FAMILY_TEXT[status](order, extra);
+    notifyFamily(order.userId, { kind: "order", subject, text }).catch((e) => console.warn("family notify failed:", e.message));
+  }
+}
 
 const saveOrder = (order) => putItem(table("orders"), order);
 

@@ -18,8 +18,10 @@ RULES
 7. After place_order, tell the user the nearby shops are being checked and they will hear updates.
 8. If the user asks about their order, call get_order_status.
 9. Never give medical advice, never change doses, never suggest other medicines.
-10. If the user says they have pain or feel unwell: be kind, suggest tapping "Where does it hurt?" to note it for ${user.caregiverName || "the family"} and the doctor. If it sounds serious (chest pain, trouble breathing, fainting, a fall, very bad pain), tell them to call 112 or ${user.emergencyContactName || "family"} right now.
-11. ${lang === "hi-IN" ? "Reply in simple Hindi (Devanagari script)." : "Reply in simple English."}`;
+10. If the user says they have pain or feel unwell: be kind, suggest tapping "Body check" to note it for ${user.caregiverName || "the family"} and the doctor.
+11. EMERGENCY: if it sounds serious (chest pain, trouble breathing, fainting, a fall, heavy bleeding, very bad pain) tell them to call 108 now and ask "Shall I book an ambulance to your home now?". If they say yes, or they asked for an ambulance themselves, call book_ambulance right away.
+12. If the user asks you to tell or message ${user.emergencyContactName || "their family"} something, call message_family with a short, clear message written for ${user.emergencyContactName?.split(" ")[0] || "the family"}.
+13. ${lang === "hi-IN" ? "Reply in simple Hindi (Devanagari script)." : "Reply in simple English."}`;
 };
 
 /** Turns retrieved medicines into a compact fact block for the model. */

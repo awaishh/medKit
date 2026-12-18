@@ -11,6 +11,8 @@ import { getOrder, latestOrder, createOrder, resolveItems, handleShopResponse, h
 import { signUp, logIn, getMe, updateProfile, resetShareId, publicCard, addSymptom, listSymptoms, deleteSymptom } from "./services/accounts.js";
 import { chat, resetSession } from "./agent/agent.js";
 import { analyzeSymptom } from "./services/symptomAI.js";
+import { bookAmbulance, cancelAmbulance, currentAmbulance, nearestHospitals } from "./services/ambulance.js";
+import { notifyFamily, familyLog } from "./services/family.js";
 
 // street address for a point (OpenStreetMap reverse geocoding), cached so we ask once per place
 const addrCache = new Map();
@@ -98,6 +100,7 @@ export function createApp() {
       ? { ...DEMO_LOCATION, updatedAt: new Date().toISOString() }
       : { lat: Number(lat), lng: Number(lng), accuracy: Math.round(Number(accuracy) || 0), source: "browser", updatedAt: new Date().toISOString() };
     if (loc.source === "browser") { const addr = await streetAddress(loc); if (addr) loc.address = addr; }
+    nearestHospitals(loc).catch(() => {}); // warm up, so an ambulance can be booked instantly
     await setAttr(table("users"), { userId: req.userId }, "location", loc);
     // demo pharmacies follow the patient: if none is nearby, medShop moves them close to this location
     if (loc.source === "browser") {
@@ -111,6 +114,26 @@ export function createApp() {
       .map((s) => ({ name: s.name, distanceKm: distanceKm(loc, s) }))
       .sort((a, b) => a.distanceKm - b.distanceKm);
     res.json({ location: loc, nearestShops: nearest });
+  });
+
+  // Emergency: nearest hospitals, ambulance (demo dispatch), family contact
+  app.get("/api/emergency", async (req, res) => {
+    const me = await getMe(req.userId);
+    const loc = me.location?.lat ? me.location : DEMO_LOCATION;
+    const [ambulance, hospitals, family] = await Promise.all([currentAmbulance(req.userId), nearestHospitals(loc), familyLog(req.userId)]);
+    res.json({ ambulance, hospitals, family, location: loc });
+  });
+  app.get("/api/emergency/ambulance", async (req, res) => res.json(await currentAmbulance(req.userId)));
+  app.post("/api/emergency/ambulance", async (req, res) => res.json(await bookAmbulance(req.userId, { reason: req.body?.reason })));
+  app.post("/api/emergency/ambulance/cancel", async (req, res) => res.json(await cancelAmbulance(req.userId)));
+
+  // Family: messages the patient sends, and the log of updates sent to them
+  app.get("/api/family", async (req, res) => res.json(await familyLog(req.userId)));
+  app.post("/api/family/message", async (req, res) => {
+    const text = String(req.body?.text || "").trim().slice(0, 500);
+    if (text.length < 2) return res.status(400).json({ error: "Please write a message" });
+    const me = await getMe(req.userId);
+    res.json(await notifyFamily(req.userId, { kind: "message", force: true, subject: `Message from ${me.name}`, text: `${me.name} says: ${text}` }));
   });
 
   // Symptoms (3D body map)

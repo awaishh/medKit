@@ -43,6 +43,8 @@ export const config = {
   authSecret: e.AUTH_SECRET || "dev-only-secret",
   // shared secret for server-to-server calls with medShop and medBook (same value in all three .env files)
   partnerKey: e.PARTNER_KEY || "dev-partner-key",
+  // verified Amazon SES sender address for family emails (empty = email off, WhatsApp links still work)
+  sesFrom: e.SES_FROM || "",
   demoEmail: e.DEMO_EMAIL || "demo@gmail.com",
   demoPassword: e.DEMO_PASSWORD || "123456",
 };
