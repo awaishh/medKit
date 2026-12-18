@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Logo from "@/components/Logo";
 import Sketch from "@/components/Sketch";
-import HeroField from "@/components/HeroField";
+import DotField from "@/components/DotField";
 import EyeBot from "@/components/EyeBot";
 
 /** Login / sign-up: form on the left, a handwritten note on the right. */
@@ -17,8 +17,8 @@ export default function AuthLayout({ children }) {
       </section>
 
       <aside className="relative hidden overflow-hidden border-l border-white/[0.07] bg-[#0d0d0d] lg:flex lg:flex-col lg:items-center lg:justify-center">
-        {/* the same mouse-reactive character field as the home page */}
-        <HeroField className="absolute inset-0" />
+        {/* calm, slowly flowing dot grid */}
+        <DotField className="absolute inset-0" />
         <div className="pointer-events-none absolute left-1/2 top-1/2 size-[560px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-coral/10 blur-[120px]" />
         <div className="pointer-events-none absolute left-1/2 top-1/2 h-[420px] w-[620px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#0d0d0d]/80 blur-3xl" />
         <div className="relative flex max-w-lg flex-col items-center px-10 text-center">
