@@ -1,17 +1,19 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Search, Minus, Plus, Pill, History, LogIn, LogOut, CheckCircle2, XCircle, Boxes } from "lucide-react";
-import RxHeader from "@/components/RxHeader";
-import { api, getSession, getSocket } from "@/lib/api";
+import { api, getSession } from "@/lib/api";
 import { useOwner } from "@/lib/useOwner";
 import { CHIPS, chipOf, stockState, sku, medName, rupees } from "@/lib/catalog";
 import { cn } from "@/lib/utils";
 
+// the catalogue rarely changes: keep it for the tab so coming back to this page is instant
+let catalogCache = [];
+
 const STOCK_FILTERS = [["all", "All stock"], ["low", "Low stock"], ["out", "Out of stock"]];
 
 export default function Inventory() {
-  const { shop, setShop, signOut, end, email } = useOwner();
-  const [catalog, setCatalog] = useState([]);
+  const { shop, setShop, end } = useOwner();
+  const [catalog, setCatalog] = useState(catalogCache);
   const [query, setQuery] = useState("");
   const [chip, setChip] = useState("All");
   const [level, setLevel] = useState("all");
@@ -20,12 +22,8 @@ export default function Inventory() {
 
   useEffect(() => {
     if (!getSession()) return;
-    api("/api/catalog").then(setCatalog).catch((e) => setError(e.message));
-    const s = getSocket();
-    const onShop = (x) => setShop((cur) => (cur && x.shopId === cur.shopId ? x : cur));
-    s.on("shop:update", onShop);
-    return () => s.off("shop:update", onShop);
-  }, [setShop]);
+    if (!catalogCache.length) api("/api/catalog").then((c) => { catalogCache = c; setCatalog(c); }).catch((e) => setError(e.message));
+  }, []);
 
   const stock = (id) => shop?.inventory?.[id] ?? 0;
   const items = useMemo(() => {
@@ -58,9 +56,7 @@ export default function Inventory() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <RxHeader shop={shop} email={email} active="inventory" onSignOut={signOut} />
-
+    <>
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-6 py-12">
         <section className="flex flex-col items-center gap-4 text-center">
           <div className="flex max-w-2xl flex-col gap-2">
@@ -157,7 +153,7 @@ export default function Inventory() {
           </aside>
         </div>
       </main>
-    </div>
+    </>
   );
 }
 

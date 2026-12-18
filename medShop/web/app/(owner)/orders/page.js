@@ -1,7 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Search, Clock, CheckCircle2, XCircle, TimerOff, Bike, MapPin, Loader2, Inbox, Check, PackageCheck, Phone } from "lucide-react";
-import RxHeader from "@/components/RxHeader";
 import { api, getSession, getSocket } from "@/lib/api";
 import { useOwner } from "@/lib/useOwner";
 import { rupees } from "@/lib/catalog";
@@ -26,7 +25,7 @@ function chime() {
 }
 
 export default function OrderChecklist() {
-  const { shop, setShop, signOut, end, email } = useOwner();
+  const { shop, end } = useOwner();
   const [orders, setOrders] = useState(null);
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
@@ -58,14 +57,12 @@ export default function OrderChecklist() {
       chime();
       flash(`New medKit order ${r.code} from ${r.patientName}`);
     };
-    const onShop = (x) => setShop((cur) => (cur && x.shopId === cur.shopId ? x : cur));
     s.on("request:new", onNew);
     s.on("request:update", upsert);
-    s.on("shop:update", onShop);
     const poll = setInterval(load, 15000);
     const tick = setInterval(() => setNow(Date.now()), 1000);
-    return () => { s.off("request:new", onNew); s.off("request:update", upsert); s.off("shop:update", onShop); clearInterval(poll); clearInterval(tick); };
-  }, [load, flash, setShop]);
+    return () => { s.off("request:new", onNew); s.off("request:update", upsert); clearInterval(poll); clearInterval(tick); };
+  }, [load, flash]);
 
   async function answer(r, action) {
     setBusy((b) => ({ ...b, [r.requestId]: action }));
@@ -95,9 +92,7 @@ export default function OrderChecklist() {
   const chip = (active) => cn("rounded-full px-4 py-2 text-xs font-medium transition-colors", active ? "bg-rx-primary text-white" : "border border-rx-line bg-rx-card text-rx-muted hover:bg-rx-low");
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <RxHeader shop={shop} email={email} active="orders" onSignOut={signOut} />
-
+    <>
       {toast && <div role="status" className="rx-fade fixed left-1/2 top-20 z-50 -translate-x-1/2 rounded-md bg-rx-ink px-4 py-2.5 text-sm text-white shadow-lg">{toast}</div>}
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-6 py-12">
@@ -142,7 +137,7 @@ export default function OrderChecklist() {
           )}
         </section>
       </main>
-    </div>
+    </>
   );
 }
 
