@@ -5,10 +5,10 @@ import "leaflet/dist/leaflet.css";
 
 const pin = (cls, label) =>
   L.divIcon({ className: "", html: `<div class="mk mk-${cls}"><span>${label}</span></div>`, iconSize: [36, 44], iconAnchor: [18, 42] });
-const riderIcon = L.divIcon({ className: "", html: `<div class="mk-rider">🛵</div>`, iconSize: [40, 40], iconAnchor: [20, 20] });
+const riderIcon = (emoji) => L.divIcon({ className: "", html: `<div class="mk-rider">${emoji}</div>`, iconSize: [40, 40], iconAnchor: [20, 20] });
 
 /** Leaflet map with pickup, drop and an optional moving rider. Coordinates: {lat, lng}. */
-export default function MapView({ pickup, drop, rider, height = "100%" }) {
+export default function MapView({ pickup, drop, rider, route, height = "100%", pickupEmoji = "🏪", riderEmoji = "🛵" }) {
   const el = useRef(null);
   const map = useRef(null);
   const layers = useRef({});
@@ -25,15 +25,17 @@ export default function MapView({ pickup, drop, rider, height = "100%" }) {
   }, []);
 
   // pickup / drop / route: refit when the trip changes
-  const tripKey = `${pickup?.lat},${pickup?.lng}|${drop?.lat},${drop?.lng}`;
+  const tripKey = `${pickup?.lat},${pickup?.lng}|${drop?.lat},${drop?.lng}|${route?.length || 0}`;
   useEffect(() => {
     const m = map.current;
     if (!m) return;
     for (const k of ["pickup", "drop", "route"]) { layers.current[k]?.remove(); delete layers.current[k]; }
-    if (pickup?.lat) layers.current.pickup = L.marker([pickup.lat, pickup.lng], { icon: pin("pickup", "🏪") }).addTo(m).bindTooltip(pickup.label || "Pickup");
+    if (pickup?.lat) layers.current.pickup = L.marker([pickup.lat, pickup.lng], { icon: pin("pickup", pickupEmoji) }).addTo(m).bindTooltip(pickup.label || "Pickup");
     if (drop?.lat) layers.current.drop = L.marker([drop.lat, drop.lng], { icon: pin("drop", "🏠") }).addTo(m).bindTooltip(drop.label || "Drop");
     if (pickup?.lat && drop?.lat) {
-      layers.current.route = L.polyline([[pickup.lat, pickup.lng], [drop.lat, drop.lng]], { color: "#111", weight: 4, dashArray: "8 8", opacity: 0.75 }).addTo(m);
+      layers.current.route = route?.length > 1
+        ? L.polyline(route, { color: "#ff5c39", weight: 4, opacity: 0.85 }).addTo(m)
+        : L.polyline([[pickup.lat, pickup.lng], [drop.lat, drop.lng]], { color: "#111", weight: 4, dashArray: "8 8", opacity: 0.75 }).addTo(m);
       m.fitBounds(L.latLngBounds([[pickup.lat, pickup.lng], [drop.lat, drop.lng]]).pad(0.6), { animate: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -44,7 +46,7 @@ export default function MapView({ pickup, drop, rider, height = "100%" }) {
     const m = map.current;
     if (!m) return;
     if (!rider?.lat) { layers.current.rider?.remove(); delete layers.current.rider; return; }
-    if (!layers.current.rider) layers.current.rider = L.marker([rider.lat, rider.lng], { icon: riderIcon, zIndexOffset: 1000 }).addTo(m);
+    if (!layers.current.rider) layers.current.rider = L.marker([rider.lat, rider.lng], { icon: riderIcon(riderEmoji), zIndexOffset: 1000 }).addTo(m);
     else layers.current.rider.setLatLng([rider.lat, rider.lng]);
   }, [rider?.lat, rider?.lng]);
 

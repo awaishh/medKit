@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { SquarePen, MessageSquare, FileText, PersonStanding, UserRound, LogOut, Trash2, PanelLeftClose, PanelLeftOpen, Menu } from "lucide-react";
+import { SquarePen, MessageSquare, FileText, PersonStanding, UserRound, LogOut, Trash2, PanelLeftClose, PanelLeftOpen, Menu, Siren } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { loadChats, deleteChat, newChatId, CHATS_EVENT } from "@/lib/chats";
 import Logo from "@/components/Logo";
@@ -13,6 +13,7 @@ const NAV = [
   { href: "/prescriptions", label: "Prescriptions", icon: FileText },
   { href: "/body", label: "Body check", icon: PersonStanding },
   { href: "/profile", label: "Profile & QR card", icon: UserRound },
+  { href: "/emergency", label: "Emergency", icon: Siren, danger: true },
 ];
 
 export default function Sidebar() {
@@ -56,12 +57,12 @@ export default function Sidebar() {
       </div>
 
       <nav className="mt-3 space-y-0.5 px-2">
-        {NAV.map(({ href, label, icon: Icon }) => (
+        {NAV.map(({ href, label, icon: Icon, danger }) => (
           <Link key={href} href={href} title={label}
             className={cn("flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition",
               path === href ? "bg-white/[0.07] text-white" : "text-white/55 hover:bg-white/[0.04] hover:text-white",
               collapsed && "justify-center px-0")}>
-            <Icon className="size-4" /> {!collapsed && label}
+            <Icon className={cn("size-4", danger && "text-destructive")} /> {!collapsed && label}
           </Link>
         ))}
       </nav>

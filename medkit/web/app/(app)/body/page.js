@@ -59,7 +59,7 @@ export default function BodyCheck() {
       load();
       const a = r.analysis;
       speak(a.urgency === "emergency"
-        ? `This could be serious. Please call 112 or ${user.emergencyContactName || "your family"} right now.`
+        ? `This could be serious. Please call 108 or ${user.emergencyContactName || "your family"} right now.`
         : `This looks like ${a.condition.toLowerCase()}. ${a.explanation}`, "en-IN");
     } catch (e) {
       setError(e.message);
@@ -199,8 +199,9 @@ function Analysis({ a, callTo, user, onOrder }) {
           <div className="flex items-center gap-2 font-semibold text-destructive"><Siren className="size-4" /> Get help now</div>
           <p className="mt-1 text-sm text-white/70">{a.warning || "This could be serious. Don't wait."}</p>
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <a href="tel:112" className="flex items-center justify-center gap-1.5 rounded-md bg-destructive py-2 text-sm font-semibold text-white"><Siren className="size-4" /> Call 112</a>
+            <a href="tel:108" className="flex items-center justify-center gap-1.5 rounded-md bg-destructive py-2 text-sm font-semibold text-white"><Siren className="size-4" /> Call 108</a>
             {callTo && <a href={`tel:${callTo}`} className="flex items-center justify-center gap-1.5 rounded-md border border-white/15 py-2 text-sm text-white"><PhoneCall className="size-4" /> {user.emergencyContactName?.split(" ")[0] || "Family"}</a>}
+            <a href="/emergency" className="col-span-2 flex items-center justify-center gap-1.5 rounded-md border border-destructive/50 py-2 text-sm font-semibold text-white" data-testid="body-ambulance">Book an ambulance</a>
           </div>
         </div>
       ) : (

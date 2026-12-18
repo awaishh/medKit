@@ -29,6 +29,8 @@ const SECTIONS = [
     title: "People to call", fields: [
       { key: "emergencyContactName", label: "Emergency contact", required: true },
       { key: "emergencyContactPhone", label: "Emergency contact mobile", required: true, type: "tel" },
+      { key: "emergencyContactEmail", label: "Emergency contact email (for updates)", type: "email" },
+      { key: "familyUpdates", label: "Send order updates to family", options: ["On", "Off"] },
       { key: "caregiverName", label: "Caregiver / family member" },
       { key: "caregiverPhone", label: "Caregiver mobile", type: "tel" },
     ],

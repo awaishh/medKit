@@ -9,6 +9,7 @@ import { listenOnce, speak, stopSpeaking, speechSupported } from "@/lib/voice";
 import { getChat, saveChat, newChatId } from "@/lib/chats";
 import MedicineCard from "@/components/MedicineCard";
 import OrderCard from "@/components/OrderCard";
+import { EmergencyCard, AmbulanceCard, FamilyCard } from "@/components/EmergencyCards";
 import { cn } from "@/lib/utils";
 
 const SUGGESTIONS = [
@@ -16,6 +17,7 @@ const SUGGESTIONS = [
   "What medicines do I take?",
   "Which tablet is for blood pressure?",
   "Where is my order?",
+  "Tell my son about my order",
 ];
 
 function greeting() {
@@ -43,6 +45,7 @@ function Chat() {
   const [error, setError] = useState("");
   const [loc, setLoc] = useState(null);
   const [now, setNow] = useState(Date.now());
+  const [ambulance, setAmbulance] = useState(null); // live ambulance request (one per patient)
   const voiceRef = useRef(voiceOn);
   const langRef = useRef(lang);
   const bottomRef = useRef(null);
@@ -115,9 +118,20 @@ function Chat() {
     const onRider = (p) => setOrders((all) => (all[p.orderId] && all[p.orderId].status !== "DELIVERED"
       ? { ...all, [p.orderId]: { ...all[p.orderId], live: p, etaMins: p.leg === "drop" ? p.etaMins : all[p.orderId].etaMins } }
       : all));
+    // live ambulance updates (spoken when the status changes)
+    let lastStatus = "";
+    const onAmbulance = (a) => {
+      setAmbulance(a);
+      if (a.status !== lastStatus) {
+        lastStatus = a.status;
+        if (voiceRef.current && a.status !== "REQUESTED") speak(a.message, langRef.current);
+      }
+    };
+    api("/api/emergency/ambulance").then((a) => { if (a) { lastStatus = a.status; setAmbulance(a); } }).catch(() => {});
     s.on("order:update", onUpdate);
     s.on("order:rider", onRider);
-    return () => { s.off("order:update", onUpdate); s.off("order:rider", onRider); };
+    s.on("ambulance:update", onAmbulance);
+    return () => { s.off("order:update", onUpdate); s.off("order:rider", onRider); s.off("ambulance:update", onAmbulance); };
   }, [user.userId]);
 
   useEffect(() => {
@@ -152,6 +166,8 @@ function Chat() {
         ...m,
         { role: "assistant", text: r.reply, cards: r.cards?.length && !r.orderId ? r.cards : undefined },
         ...(r.orderId ? [{ role: "order", orderId: r.orderId }] : []),
+        ...(r.ambulance ? [{ role: "ambulance" }] : r.emergency ? [{ role: "emergency" }] : []),
+        ...(r.family ? [{ role: "family", family: r.family }] : []),
       ]);
       if (voiceRef.current) {
         setStatus("speaking");
@@ -161,6 +177,10 @@ function Chat() {
       setError(e.message);
     }
     setStatus("idle");
+  }
+
+  async function cancelAmbulance() {
+    try { setAmbulance(await api("/api/emergency/ambulance/cancel", { method: "POST" })); } catch (e) { setError(e.message); }
   }
 
   async function onMic() {
@@ -257,6 +277,21 @@ function Chat() {
             }
             if (m.role === "order") {
               return <div key={i} className="pl-10"><OrderCard order={orders[m.orderId]} now={now} /></div>;
+            }
+            if (m.role === "emergency") {
+              return (
+                <div key={i} className="pl-10">
+                  {ambulance && !["ARRIVED", "CANCELLED"].includes(ambulance.status)
+                    ? <AmbulanceCard a={ambulance} onCancel={cancelAmbulance} />
+                    : <EmergencyCard user={user} onBooked={(a) => { setAmbulance(a); setMessages((ms) => [...ms, { role: "ambulance" }]); }} />}
+                </div>
+              );
+            }
+            if (m.role === "ambulance") {
+              return <div key={i} className="pl-10"><AmbulanceCard a={ambulance} onCancel={cancelAmbulance} /></div>;
+            }
+            if (m.role === "family") {
+              return <div key={i} className="pl-10"><FamilyCard f={m.family} /></div>;
             }
             return (
               <div key={i} data-role="assistant" className="flex gap-4">
