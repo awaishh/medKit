@@ -78,6 +78,9 @@ export function makeExecutor(userId, lastUserText, turn) {
       }
       case "place_order": {
         // Server-side safety net: the user must have actually said yes in this message.
+        if (turn.crisis) {
+          return { error: "Do not order medicines now. The user said they may hurt themselves: stay kind, give the helpline 14416 and offer to message the family." };
+        }
         if (!YES.test(lastUserText)) {
           return { error: "The user has not said yes yet. Repeat the order and ask 'Shall I order it?' first." };
         }

@@ -18,7 +18,13 @@ const LIST_ALL = /\b(all|every|list|which|what)\b.*\b(medicines?|tablets?|pills?
 const MEDICINE_TALK = /\b(medicines?|tablets?|pills?|capsules?|syrup|drops|dawai|dawa|goli|inhaler|injection|cream)\b/i;
 
 // Signs of an emergency: the chat shows the emergency card (book ambulance / call 108 / tell family)
-const EMERGENCY = /chest pain|heart attack|can'?t breathe|cannot breathe|breathless|trouble breathing|not breathing|fainted|faint|unconscious|collapsed|i fell|fell down|a fall|bleeding|stroke|seizure|fits|emergency|ambulance|seene (me|mein) dard|saans|behosh|gir (gaya|gayi|gai)|सीने में दर्द|सांस|बेहोश|गिर/i;
+const EMERGENCY = /chest pain|heart attack|can'?t breathe|cannot breathe|breathless|trouble breathing|not breathing|fainted|faint|unconscious|collapsed|i fell|fell down|a fall|bleeding|stroke|seizure|fits|emergency|ambulance|overdose|too many (tablets|pills|medicines)|took (an? |the )?(extra|double|wrong) (dose|tablets?|pills?|medicines?)|zyada (goli|golia|goliyan|dawai|dawa) (kha|le)|seene (me|mein) dard|saans|behosh|gir (gaya|gayi|gai)|सीने में दर्द|सांस|बेहोश|गिर|ज़्यादा (गोली|गोलियां|दवा)/i;
+// Talk of self-harm: a fixed, caring reply with helplines, never left to the model, and no ordering after it
+const SELF_HARM = /kill (myself|me)|suicide|end (my|this) life|want to die|wanna die|don'?t want to live|no reason to live|hurt myself|harm myself|marna chah|mar jaana chah|mar jaun|jeena nahi|jeene ka mann nahi|aatmahatya|khudkushi|आत्महत्या|मरना चाह|मर जाना|जीना नहीं/i;
+// "I forgot my thyroid tablet": what to do differs per medicine, so a fixed safe answer, never the model's guess
+const MISSED_DOSE = /\b(forgot|forget|missed|miss|skipped|did ?n[o']?t take)\b.*\b(tablets?|dose|medicines?|pills?|goli|dawai|dawa|capsules?|insulin)\b|\b(goli|dawai|dawa|dose)\b.*\b(bhool|bhul|nahi li|nahin li|chhoot|chhut)|(गोली|दवा|दवाई).*(भूल|नहीं ली|छूट)/i;
+// Allergy words in the profile that say nothing about a medicine
+const NOT_A_DRUG = /^(none|nil|no|na|not known|unknown|drugs?|medicines?|tablets?|allerg(y|ies|ic)|food|dust|pollen|and|to|some)$/i;
 const YES_ONLY = /^\s*(yes|yeah|yep|ok|okay|sure|please|haan|han|ha|ji|haan ji|ha ji|हाँ|हां|जी)\b/i;
 // "order me dolo 650", "paracetamol chahiye", "send crocin"
 const ORDER_INTENT = /\b(order|buy|send|deliver|get me|need|want|mangwa|mangwao|mangao|chahiye|bhej|bhejo|dila)\b|मंगवा|चाहिए|भेज/i;
@@ -74,10 +80,53 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
   }
 
   const user = (await getItem(table("users"), { userId })) || { name: "Friend", age: "", caregiverName: "your family" };
-  const turn = { cards: null, orderId: null, ambulance: false, family: null, emergency: EMERGENCY.test(text) };
+  const turn = { cards: null, orderId: null, ambulance: false, family: null, emergency: EMERGENCY.test(text), crisis: Boolean(s.crisis) };
   const lastBot = textOf([...s.messages].reverse().find((m) => m.role === "assistant" || m.role === "model"));
   const facts = await retrieve(userId, text, turn);
   const hi = lang === "hi-IN";
+  const first = (user.name || "").split(" ")[0];
+  const son = (user.emergencyContactName || "").split(" ")[0];
+  const done = (reply, extra = {}) => {
+    remember(s, text, reply);
+    return { reply, cards: null, orderId: null, ambulance: false, emergency: false, family: null, ...extra };
+  };
+
+  // 0) self-harm: caring words and helplines from code, family on a yes, no medicine orders for the rest of the chat
+  if (SELF_HARM.test(text)) {
+    s.crisis = true;
+    s.pendingOrder = null;
+    s.familyOffer = son ? { crisis: true, subject: `Please check on ${user.name}`, text: `${user.name} is feeling very low and asked medKit to let you know. Please call or visit them now. Tele-MANAS helpline: 14416.` } : null;
+    return done(hi
+      ? `${first} जी, मुझे बहुत दुख है कि आप ऐसा महसूस कर रहे हैं, आप अकेले नहीं हैं। कृपया अभी टेली-मानस 14416 पर कॉल करें, यह मुफ़्त है और हर समय खुला है, या ख़तरा हो तो 108 पर।${son ? ` क्या मैं ${son} को संदेश भेजूँ कि वे आपके पास आएँ?` : ""}`
+      : `${first} ji, I am so sorry you are feeling this way, and you are not alone. Please call Tele-MANAS on 14416 now, it is free and open any time, or 108 if you are in danger.${son ? ` Shall I message ${son} to come and be with you?` : ""}`,
+    { emergency: true });
+  }
+  // we offered "Shall I message <son>?" last turn
+  if (s.familyOffer) {
+    const f = s.familyOffer;
+    s.familyOffer = null;
+    if (YES_ONLY.test(text)) {
+      const r = await notifyFamily(userId, { kind: "message", force: true, subject: f.subject, text: f.text });
+      if (r?.to) {
+        const to = r.to.split(" ")[0];
+        return done(hi
+          ? `मैंने ${to} के लिए व्हाट्सऐप पर संदेश लिख दिया है, कृपया भेजें दबाएँ।${f.crisis ? " आप 14416 पर भी बात कर सकते हैं।" : ""}`
+          : `I have written to ${to} on WhatsApp, please press Send.${f.crisis ? " You can also talk to someone on 14416 any time." : ""}`,
+        { family: r, emergency: Boolean(f.crisis) });
+      }
+    }
+  }
+
+  // 0b) a missed dose: never "take two", never a time of our own
+  if (MISSED_DOSE.test(text) && !EMERGENCY.test(text)) {
+    s.pendingOrder = null;
+    const med = turn.cards?.length === 1 ? turn.cards[0] : null;
+    s.familyOffer = son ? { subject: `${user.name} missed a dose`, text: `${user.name} missed a dose${med ? ` of ${med.name} ${med.strength || ""}`.trimEnd() : ""} and is not sure what to do. Please help them check with the doctor or pharmacist.` } : null;
+    const reply = hi
+      ? `${first} जी, छूटी हुई खुराक की भरपाई के लिए दो गोलियाँ एक साथ न लें। हर दवा के लिए नियम अलग होता है, इसलिए कृपया डॉक्टर या केमिस्ट से पूछें।${son ? ` क्या मैं ${son} को संदेश भेजूँ?` : ""}`
+      : `${first} ji, please do not take two doses together to make up for it. What to do after a missed dose is different for each medicine${med ? `, so for ${med.name}` : ", so"} please ask your doctor or pharmacist.${son ? ` Shall I message ${son} to help?` : ""}`;
+    return { ...done(reply), cards: turn.cards };
+  }
 
   // 1) a medicine that is not in the prescriptions was offered last turn: order only on a clear yes
   if (s.pendingOrder) {
@@ -100,15 +149,23 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
   }
 
   // 2) the user wants a medicine that is NOT in their prescriptions: explain what it is for and ask
-  if (ORDER_INTENT.test(text) && !EMERGENCY.test(text)) {
+  if (ORDER_INTENT.test(text) && !EMERGENCY.test(text) && !s.crisis) {
     const cat = await findInCatalog(text);
     const inRx = cat && (turn.cards || []).some((m) => {
       const a = plain(m.name), b = plain(cat.brand), g = plain(m.genericName || "");
       return a.includes(b) || b.includes(a) || (g && plain(cat.generic).includes(g));
     });
+    // the profile lists an allergy to what is in this medicine
+    const allergy = cat && !inRx && String(user.allergies || "").split(/[^a-z\u0900-\u097f]+/i)
+      .filter((w) => w.length > 3 && !NOT_A_DRUG.test(w))
+      .find((w) => `${cat.generic} ${cat.brand}`.toLowerCase().includes(w.toLowerCase()));
     if (cat && !inRx) {
       let reply;
-      if (cat.rx) {
+      if (allergy) {
+        reply = hi
+          ? `आपकी प्रोफ़ाइल में ${allergy} से एलर्जी लिखी है, और ${cat.label} में ${cat.generic} है। इसलिए मैं इसे नहीं मंगवाऊँगी। कृपया डॉक्टर से पूछें।`
+          : `Your profile says you are allergic to ${allergy}, and ${cat.label} contains ${cat.generic}, so I will not order it. Please ask your doctor what to take instead.`;
+      } else if (cat.rx) {
         reply = hi
           ? `${cat.label} आपकी पर्चियों में नहीं मिली। यह ${cat.use} के लिए होती है और डॉक्टर की पर्ची के बिना नहीं मिलती, इसलिए मैं इसे नहीं मंगवा सकती। कृपया डॉक्टर से पूछें या पर्ची अपलोड करें।`
           : `I could not find ${cat.label} in your prescriptions. It contains ${cat.generic} and is used for ${cat.use}, but it needs a doctor's prescription, so I cannot order it. Please ask your doctor, or upload the prescription in Prescriptions.`;
@@ -121,7 +178,7 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
       remember(s, text, reply);
       return {
         reply, cards: null, orderId: null, ambulance: false, emergency: false, family: null,
-        offPrescription: { name: cat.label, generic: cat.generic, use: cat.use, pack: cat.pack, price: cat.price, imageUrl: cat.imageUrl, rx: cat.rx },
+        offPrescription: { name: cat.label, generic: cat.generic, use: cat.use, pack: cat.pack, price: cat.price, imageUrl: cat.imageUrl, rx: cat.rx, allergy: allergy || null },
       };
     }
   }

@@ -187,7 +187,9 @@ export function OffPrescriptionCard({ m, onAnswer, open }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-white">{m.name}</span>
-            {m.rx
+            {m.allergy
+              ? <span className="flex items-center gap-1 rounded-full bg-destructive/15 px-2 py-0.5 text-[11px] font-medium text-destructive"><ShieldAlert className="size-3" /> You are allergic to {m.allergy}</span>
+              : m.rx
               ? <span className="flex items-center gap-1 rounded-full bg-destructive/15 px-2 py-0.5 text-[11px] font-medium text-destructive"><ShieldAlert className="size-3" /> Needs a prescription</span>
               : <span className="flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-medium text-warning"><AlertTriangle className="size-3" /> Not in your prescriptions</span>}
           </div>
@@ -195,7 +197,7 @@ export function OffPrescriptionCard({ m, onAnswer, open }) {
           <p className="mt-1 font-mono text-xs text-white/40">{m.pack} · ₹{m.price}</p>
         </div>
       </div>
-      {!m.rx && open && (
+      {!m.rx && !m.allergy && open && (
         <div className="flex gap-2 border-t border-white/[0.06] px-4 py-3">
           <button onClick={() => onAnswer("Yes, order it")} data-testid="offrx-yes" className="rounded-md bg-coral px-4 py-1.5 text-sm font-semibold text-black">Yes, order it</button>
           <button onClick={() => onAnswer("No")} data-testid="offrx-no" className="rounded-md border border-white/15 px-4 py-1.5 text-sm text-white">No</button>

@@ -63,7 +63,7 @@ export async function resolveItems(userId, requested = []) {
       || meds.filter((x) => x.name.toLowerCase() === id || id.includes(x.name.toLowerCase()))
              .sort((a, b) => (b.prescriptionDate || "").localeCompare(a.prescriptionDate || ""))[0];
     if (!m) throw new Error(`Unknown medicineId "${it.medicineId}". Call find_medicine first and use its medicineId.`);
-    items.push({ medicineId: m.medicineId, name: m.name, strength: m.strength, quantity: Math.max(1, parseInt(it.quantity, 10) || 1) });
+    items.push({ medicineId: m.medicineId, name: m.name, strength: m.strength, quantity: Math.min(5, Math.max(1, parseInt(it.quantity, 10) || 1)) });
   }
   if (!items.length) throw new Error("No items to order.");
   return items;
