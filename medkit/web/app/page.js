@@ -160,7 +160,7 @@ export default function Home() {
       <section id="how" className="border-y border-white/[0.07]">
         <div className="mx-auto max-w-6xl px-6 py-24">
           <div className="eyebrow">How it works</div>
-          <h2 className="mt-3 max-w-2xl text-4xl font-bold tracking-tight text-white">From a photo of a prescription to a <Sketch type="circle" padding={8} strokeWidth={2}>strip at the door</Sketch>.</h2>
+          <h2 className="mt-3 max-w-2xl text-4xl font-bold tracking-tight text-white">From a photo of a prescription to a strip at the door.</h2>
           <div className="mt-14 grid border-l border-t border-white/[0.07] md:grid-cols-3">
             {STEPS.map((s) => (
               <div key={s.n} className="border-b border-r border-white/[0.07] p-8">
