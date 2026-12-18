@@ -72,7 +72,6 @@ export default function Home() {
             <a href="#how" className="hover:text-white">How it works</a>
             <a href="#features" className="hover:text-white">Features</a>
             <a href="#safety" className="hover:text-white">Safety</a>
-            <a href="#stack" className="hover:text-white">Built on AWS</a>
           </nav>
           <div className="ml-auto flex items-center gap-3 md:ml-0">
             {!user && <Link href="/login" className="text-[15px] text-white/75 hover:text-white">Log in</Link>}
@@ -107,7 +106,6 @@ export default function Home() {
           <div className="mt-6 flex flex-wrap justify-center gap-x-6 gap-y-1 text-sm text-white/50">
             <span>Free demo</span>
             <span>demo@gmail.com · 123456</span>
-            <span className="underline decoration-white/30 underline-offset-4">Built on AWS</span>
           </div>
         </div>
       </section>
@@ -218,16 +216,8 @@ export default function Home() {
         </div>
       </section>
 
-      {/* stack */}
-      <section id="stack" className="mx-auto max-w-6xl px-6 py-20">
-        <div className="eyebrow">Built on</div>
-        <div className="mt-6 flex flex-wrap gap-x-10 gap-y-4 font-mono text-lg text-white/70">
-          {["Amazon S3", "Amazon DynamoDB", "Amazon Polly", "Qwen3 · Ollama", "OpenStreetMap"].map((x) => <span key={x}>{x}</span>)}
-        </div>
-      </section>
-
       {/* CTA */}
-      <section className="mx-auto max-w-6xl px-6 pb-24">
+      <section className="mx-auto max-w-6xl px-6 py-24">
         <div className="dot-grid relative overflow-hidden rounded-2xl border border-white/10 px-8 py-16 text-center">
           <h2 className="text-4xl font-bold tracking-tight text-white">Stay warm. <span className="font-serif font-normal italic text-coral">We'll</span> bring it over.</h2>
           <Link href={appHref} className="mt-8 inline-flex items-center gap-2 rounded-md bg-coral-deep px-7 py-4 font-mono font-semibold text-white ring-1 ring-coral/60 transition hover:bg-coral hover:text-black">
@@ -239,7 +229,6 @@ export default function Home() {
       <footer className="border-t border-white/[0.07]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-3 px-6 py-8 text-sm text-white/40">
           <Logo size={20} />
-          <span>Winter Hacks · AWS</span>
           <span className="flex items-center gap-1"><ShieldCheck className="size-3.5" /> Not a substitute for a doctor</span>
           <span className="flex items-center gap-1"><Languages className="size-3.5" /> English · हिन्दी</span>
           <span className="ml-auto">Made for Winter Hacks</span>
