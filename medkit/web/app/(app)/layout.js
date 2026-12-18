@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Sidebar from "@/components/Sidebar";
+import OrderNotifier from "@/components/OrderNotifier";
 
 export default function AppLayout({ children }) {
   return (
@@ -8,6 +9,7 @@ export default function AppLayout({ children }) {
         <Sidebar />
       </Suspense>
       <main className="min-w-0 flex-1 overflow-y-auto">{children}</main>
+      <OrderNotifier />
     </div>
   );
 }

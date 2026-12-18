@@ -22,6 +22,47 @@ const SUGGESTIONS = [
   "Tell my son about my order",
 ];
 
+// delivery steps that show in the tracker as they are (the order itself is just "CONFIRMED" then)
+const LIVE = ["OFFERED", "WAITING_RIDER", "ASSIGNED", "PICKED_UP", "ON_THE_WAY"];
+const CATCH_UP = {
+  CONFIRMED: (o) => `${o.confirmedShopName} has your medicine.`,
+  OFFERED: () => "A delivery partner nearby is being asked.",
+  WAITING_RIDER: () => "Finding a delivery partner.",
+  ASSIGNED: (o) => `${o.delivery?.riderName || "A rider"} accepted and will pick up from ${o.confirmedShopName}.`,
+  PICKED_UP: (o) => `${o.delivery?.riderName || "The rider"} has picked up your medicine.`,
+  ON_THE_WAY: (o) => `${o.delivery?.riderName || "The rider"} is on the way.`,
+  DELIVERED: () => "Your medicine has been delivered.",
+  FAILED: () => "No shop could deliver this order.",
+};
+
+/** Bring a saved tracker up to date with the order as the server has it now. */
+function catchUp(all, o) {
+  const status = ["DELIVERED", "FAILED"].includes(o.status) ? o.status
+    : LIVE.includes(o.delivery?.status) ? o.delivery.status
+    : o.status === "OUT_FOR_DELIVERY" ? "ON_THE_WAY" : o.status;
+  const base = all[o.orderId] || { orderId: o.orderId, steps: [] };
+  if (base.status === status) return all;
+  const at = new Date().toISOString();
+  return {
+    ...all,
+    [o.orderId]: {
+      ...base,
+      status,
+      items: o.items || base.items,
+      total: o.total ?? base.total,
+      shopName: o.confirmedShopName || base.shopName,
+      riderName: o.delivery?.riderName ?? base.riderName,
+      etaMins: o.delivery?.etaMins ?? base.etaMins,
+      pin: o.delivery?.pin ?? base.pin,
+      shopLocation: o.shopLocation ?? base.shopLocation,
+      homeLocation: o.location ? { lat: o.location.lat, lng: o.location.lng } : base.homeLocation,
+      statusAt: at,
+      live: status === "DELIVERED" ? null : base.live,
+      steps: [...base.steps, { orderId: o.orderId, status, message: (CATCH_UP[status] || (() => "Order updated."))(o), at }],
+    },
+  };
+}
+
 function greeting() {
   const h = new Date().getHours();
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
@@ -66,6 +107,10 @@ function Chat() {
     setError("");
     stopSpeaking();
     setStatus("idle");
+    // orders may have moved on while this chat was closed (rider accepted, delivered...): catch up
+    Object.values(saved?.orders || {})
+      .filter((o) => !["DELIVERED", "FAILED"].includes(o.status))
+      .forEach((o) => api(`/api/orders/${o.orderId}`).then((srv) => srv && setOrders((all) => catchUp(all, srv))).catch(() => {}));
     const prefill = sessionStorage.getItem("medkit_prefill"); // e.g. "Order" from the body check
     if (prefill) { setInput(prefill); sessionStorage.removeItem("medkit_prefill"); }
   }, [chatId, user.userId, router]);

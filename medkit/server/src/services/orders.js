@@ -2,7 +2,7 @@
 // then books delivery with medBook. Both partners call us back via webhooks.
 import { v4 as uuid } from "uuid";
 import { config, table } from "../config.js";
-import { putItem, getItem, scanAll, queryByUser } from "../db/repo.js";
+import { putItem, getItem, scanAll, queryByUser, setAttr } from "../db/repo.js";
 import { getIO } from "../realtime/socket.js";
 import { notifyFamily } from "./family.js";
 
@@ -189,21 +189,34 @@ export function handleShopResponse({ orderId, shopId, inStock, canDeliver, items
   return { ok: true };
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Book the rider: pickup = the pharmacy's location, drop = the patient's location.
+ * Retried a few times, because "I will keep trying" has to be true.
+ */
 async function bookDelivery(order, shop) {
-  try {
-    const r = await call(`${config.medbookUrl}/api/jobs`, {
-      orderId: order.orderId,
-      pickup: { shopId: shop.shopId, shopName: shop.name, address: shop.address, lat: shop.lat, lng: shop.lng },
-      drop: { name: order.patientName, address: order.address, lat: order.location.lat, lng: order.location.lng },
-      distanceKm: shop.distanceKm,
-      items: order.items,
-      callbackUrl: `${config.publicUrl}/api/webhooks/delivery`,
-    });
-    order.delivery = { jobId: r.jobId, status: r.status };
-    await saveOrder(order);
-  } catch (e) {
-    say(order, "CONFIRMED", `${shop.name} confirmed, but I could not book a delivery partner yet. I will keep trying.`);
+  const job = {
+    orderId: order.orderId,
+    pickup: { shopId: shop.shopId, shopName: shop.name, address: shop.address, lat: shop.lat, lng: shop.lng },
+    drop: { name: order.patientName, phone: order.patientPhone, address: order.address, lat: order.location.lat, lng: order.location.lng },
+    distanceKm: shop.lat ? distanceKm(shop, order.location) : shop.distanceKm,
+    items: order.items,
+    callbackUrl: `${config.publicUrl}/api/webhooks/delivery`,
+  };
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const r = await call(`${config.medbookUrl}/api/jobs`, job);
+      // only this one field: medBook's webhooks may already be updating the order at the same moment
+      await setAttr(table("orders"), { orderId: order.orderId }, "deliveryJobId", r.jobId);
+      return;
+    } catch (e) {
+      console.warn(`delivery booking failed (try ${attempt + 1}):`, e.message);
+      if (attempt === 0) say(order, "CONFIRMED", `${shop.name} confirmed, but I could not book a delivery partner yet. I will keep trying.`);
+      if (attempt < 3) await sleep(5000 * (attempt + 1));
+    }
   }
+  say(order, "CONFIRMED", `I could not book a delivery partner. ${shop.name} has your medicine ready${shop.address ? ` at ${shop.address}` : ""}. Please ask your family to pick it up.`);
 }
 
 const DELIVERY_MSG = {

@@ -31,6 +31,11 @@ function keywordBoost(query, text = "") {
   return Math.min(0.15, words.filter((w) => t.includes(w)).length * 0.08);
 }
 
+// a match this close needs no shared word; below it, it does
+const SURE = 0.75;
+// words that say nothing about which medicine is meant
+const STOP = /^(tablets?|medicines?|medications?|meds?|pills?|capsules?|my|me|i|need|want|give|please|order|some|the|for|and|with|from|that|this|what|which|have|take|is|of|a|an|to|in|on|dawai|dawa|dawaai|goli|ki|ka|ke|mujhe|meri|mera|chahiye|wali|wala)$/;
+
 export async function findMedicine(userId, query, { k = 3 } = {}) {
   const meds = (await queryByUser(table("medicines"), userId)).filter((m) => Array.isArray(m.embedding));
   if (!meds.length) return [];
@@ -41,8 +46,14 @@ export async function findMedicine(userId, query, { k = 3 } = {}) {
     .sort((a, b) => b.score - a.score);
 
   // Keep only strong matches, close to the best one (avoids "cough syrup" -> random tablets).
-  const top = scored[0].score;
-  const kept = scored.filter((s) => s.score >= config.ragMinScore && s.score >= top - 0.07);
+  // A middling score also needs a real word in common ("sugar" in "blood sugar, diabetes"): without one,
+  // "sugar tablet" scores ~0.6 against every medicine and would return them all.
+  const words = query.toLowerCase().split(/[^a-z0-9\u0900-\u097f]+/).filter((w) => w.length >= 2 && !STOP.test(w));
+  const shares = (m) => words.some((w) => (m.searchText || "").toLowerCase().includes(w));
+  const eligible = scored.filter((s) => s.score >= config.ragMinScore && (s.score >= SURE || shares(s.m)));
+  if (!eligible.length) return [];
+  const top = eligible[0].score;
+  const kept = eligible.filter((s) => s.score >= top - 0.07);
 
   // Group the same medicine across prescriptions; the latest prescription wins.
   const groups = new Map();

@@ -98,7 +98,9 @@ const orderCode = (orderId) => `ORD-${parseInt(String(orderId).replace(/\D/g, ""
 const imageUrl = (id) => `${config.webOrigin}/medicines/${id}.svg`;
 function enrichItems(items = []) {
   return items.map((it) => {
-    const c = matchCatalog(it.name, it.strength);
+    // a medicine medKit ordered straight from this catalogue carries its id ("cat_<id>")
+    const direct = String(it.medicineId || "").startsWith("cat_") && CATALOG.find((x) => x.id === String(it.medicineId).slice(4));
+    const c = direct || matchCatalog(it.name, it.strength);
     return c
       ? { ...it, catalogId: c.id, price: c.price, pack: c.pack, form: c.form, imageUrl: imageUrl(c.id) }
       : { ...it, catalogId: null };

@@ -323,6 +323,12 @@ app.get("/api/me/job", auth, async (q, res) => {
 app.post("/api/jobs", partner, async (q, res) => {
   const b = q.body || {};
   if (!b.orderId || !b.pickup || !b.drop) return res.status(400).json({ error: "orderId, pickup, drop required" });
+  if ([b.pickup, b.drop].some((p) => !Number.isFinite(Number(p.lat)) || !Number.isFinite(Number(p.lng)))) {
+    return res.status(400).json({ error: "pickup and drop need lat and lng" });
+  }
+  // medKit retries when a reply is lost: one order never gets two jobs
+  const existing = (await scan(T.jobs)).find((j) => j.orderId === b.orderId && j.status !== "DELIVERED");
+  if (existing) return res.json({ ok: true, jobId: existing.jobId, status: existing.status });
   const job = {
     jobId: `job_${uuid().slice(0, 8)}`,
     orderId: b.orderId,
