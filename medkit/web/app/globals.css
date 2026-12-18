@@ -128,3 +128,6 @@ body { background: var(--background); }
 .mic-pulse { animation: mic-pulse 1.2s infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 .caret::after { content: "▍"; margin-left: 2px; color: var(--coral); animation: blink 1s steps(1) infinite; }
+/* login mascot: floats gently in place */
+@keyframes ghost-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+.ghost-float { animation: ghost-float 3.2s ease-in-out infinite; }

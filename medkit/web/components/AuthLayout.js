@@ -22,7 +22,7 @@ export default function AuthLayout({ children }) {
         <div className="pointer-events-none absolute left-1/2 top-1/2 size-[560px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-coral/10 blur-[120px]" />
         <div className="pointer-events-none absolute left-1/2 top-1/2 h-[420px] w-[620px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#0d0d0d]/80 blur-3xl" />
         <div className="relative flex max-w-lg flex-col items-center px-10 text-center">
-          <EyeBot className="mb-8" size={140} />
+          <EyeBot className="mb-6" size={72} />
           <p className="font-cursive text-[2.4rem] leading-snug text-white/80">
             A medicine assistant for elderly people. It remembers every prescription, answers in plain words by voice,
             and gets refills delivered from the nearest pharmacy, so nobody has to step out in the cold.
