@@ -57,8 +57,8 @@ export default function EyeBot({ className, size = 72 }) {
       <svg ref={svg} viewBox="0 0 100 115" className="h-full w-full overflow-visible drop-shadow-[0_10px_24px_rgba(255,92,57,0.25)]">
         <defs>
           <linearGradient id="ghost-body" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#ffffff" />
-            <stop offset="1" stopColor="#e9e4e2" />
+            <stop offset="0" stopColor="#b9b9bd" />
+            <stop offset="1" stopColor="#8c8c91" />
           </linearGradient>
         </defs>
         {/* body: round top, wavy bottom */}
