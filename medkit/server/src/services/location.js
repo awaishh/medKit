@@ -5,6 +5,7 @@
 // There is no made-up fallback: with none of these, features ask the patient to share their location.
 import { table } from "../config.js";
 import { getItem, setAttr } from "../db/repo.js";
+import { englishAddress } from "./english.js";
 
 const UA = { "User-Agent": "medkit-demo/1.0", "Accept-Language": "en" };
 const addrCache = new Map();
@@ -15,9 +16,10 @@ export async function streetAddress(p) {
   const key = `${p.lat.toFixed(3)},${p.lng.toFixed(3)}`;
   if (addrCache.has(key)) return addrCache.get(key);
   try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=${p.lat}&lon=${p.lng}`, { headers: UA, signal: AbortSignal.timeout(6000) });
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=en&lat=${p.lat}&lon=${p.lng}`, { headers: UA, signal: AbortSignal.timeout(6000) });
     const a = (await r.json()).address || {};
-    const text = [a.house_number && a.road ? `${a.house_number} ${a.road}` : a.road, a.suburb || a.neighbourhood || a.quarter, a.city || a.town || a.village || a.state_district].filter(Boolean).join(", ");
+    const raw = [a.house_number && a.road ? `${a.house_number} ${a.road}` : a.road, a.suburb || a.neighbourhood || a.quarter, a.city || a.town || a.village || a.state_district].filter(Boolean).join(", ");
+    const text = raw ? await englishAddress(raw) : ""; // e.g. a road named only in Hindi script
     if (text) addrCache.set(key, text);
     return text || undefined;
   } catch {

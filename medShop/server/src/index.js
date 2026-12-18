@@ -8,6 +8,7 @@ import crypto from "crypto";
 import { Server } from "socket.io";
 import { config, T, put, get, scan } from "./db.js";
 import { CATALOG, matchCatalog } from "./catalog.js";
+import { needsEnglish, transliterateText } from "./english.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -235,14 +236,15 @@ async function streetAt(p, tries = 2) {
 }
 async function lookupStreet(p) {
   try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&addressdetails=1&lat=${p.lat}&lon=${p.lng}`, {
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&addressdetails=1&accept-language=en&lat=${p.lat}&lon=${p.lng}`, {
       headers: { "User-Agent": "medshop-demo/1.0", "Accept-Language": "en" }, signal: AbortSignal.timeout(6000),
     });
     const d = await r.json();
     const a = d.address || {};
     const parts = [a.road, a.suburb || a.neighbourhood || a.quarter, a.city || a.town || a.village || a.state_district].filter(Boolean);
     const snapped = { lat: Number(d.lat), lng: Number(d.lon) };
-    const address = parts.join(", ") || d.display_name;
+    const found = parts.join(", ") || d.display_name;
+    const address = found && needsEnglish(found) ? transliterateText(found) : found; // "चेशायर होम रोड" -> "Cheshire Home Road"
     return address ? { address, ...(km(p, snapped) < 0.3 ? snapped : p) } : null;
   } catch {
     return null;
@@ -254,8 +256,11 @@ app.post("/api/shops/near", partner, async (q, res) => {
   if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) return res.status(400).json({ error: "lat, lng required" });
   const shops = await scan(T.shops);
   if (shops.some((s) => s.lat && km(p, s) < 8)) {
-    // already nearby: just fill in any address the earlier lookup couldn't find
+    // already nearby: just fill in any address the earlier lookup couldn't find, and put old ones in English
     res.json({ moved: false });
+    for (const s of shops.filter((x) => needsEnglish(x.address))) {
+      await withShop(s.shopId, (x) => { x.address = transliterateText(x.address); });
+    }
     for (const s of shops.filter((x) => x.address === FALLBACK_ADDRESS)) {
       const spot = await lookupStreet(s);
       if (spot) await withShop(s.shopId, (x) => { x.address = spot.address; });

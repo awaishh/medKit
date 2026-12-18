@@ -7,6 +7,7 @@ import { getItem, setAttr } from "../db/repo.js";
 import { getIO } from "../realtime/socket.js";
 import { distanceKm } from "./orders.js";
 import { currentLocation } from "./location.js";
+import { needsEnglish, transliterateText } from "./english.js";
 import { notifyFamily, whatsappLink } from "./family.js";
 
 const hospitalCache = new Map();
@@ -19,7 +20,8 @@ const OVERPASS = [
   "https://overpass.kumi.systems/api/interpreter",
   "https://overpass.private.coffee/api/interpreter",
 ];
-const toHospital = (loc) => (x) => (x && x.name && x.lat != null ? { ...x, distanceKm: distanceKm(loc, x) } : null);
+const en = (t) => (t && needsEnglish(t) ? transliterateText(t) : t); // names and streets in English letters
+const toHospital = (loc) => (x) => (x && x.name && x.lat != null ? { ...x, name: en(x.name), address: en(x.address), distanceKm: distanceKm(loc, x) } : null);
 
 // Overpass: hospitals with phone / emergency tags. All mirrors are asked at once; the first valid answer wins.
 async function fromOverpass(loc) {
