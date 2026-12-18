@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { getSocket, joinRoom } from "@/lib/socket";
 import { listenOnce, speak, stopSpeaking, speechSupported } from "@/lib/voice";
 import { getChat, saveChat, newChatId } from "@/lib/chats";
+import { useLocation } from "@/lib/location";
 import MedicineCard from "@/components/MedicineCard";
 import OrderCard from "@/components/OrderCard";
 import { EmergencyCard, AmbulanceCard, FamilyCard, AppointmentCard, OffPrescriptionCard, CallScreen, familyCallScript, openWhatsApp } from "@/components/EmergencyCards";
@@ -86,7 +87,7 @@ function Chat() {
   const [voiceOn, setVoiceOn] = useState(true);
   const [canListen, setCanListen] = useState(false);
   const [error, setError] = useState("");
-  const [loc, setLoc] = useState(null);
+  const loc = useLocation(); // shared with every page (see LocationSync in the app layout)
   const [now, setNow] = useState(Date.now());
   const [ambulance, setAmbulance] = useState(null); // latest ambulance request
   const [call, setCall] = useState(null);           // simulated call to the family
@@ -124,15 +125,6 @@ function Chat() {
 
   useEffect(() => {
     setCanListen(speechSupported());
-    // location: browser, falling back to the saved home address
-    const save = (body) => api("/api/me/location", { method: "POST", body: JSON.stringify(body) }).then(setLoc).catch(() => {});
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (p) => save({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
-        () => save({ source: "demo" }),
-        { timeout: 8000, maximumAge: 120000 }
-      );
-    } else save({ source: "demo" });
   }, []);
 
   // live order updates
@@ -272,6 +264,11 @@ function Chat() {
             <button key={v} onClick={() => setLang(v)} className={cn("rounded px-2 py-1 transition", lang === v ? "bg-white/10 text-white" : "text-white/40 hover:text-white")}>{l}</button>
           ))}
         </div>
+        {loc && !loc.location && (
+          <a href="/profile" className="hidden items-center gap-1 truncate font-mono text-[11px] text-warning sm:flex" title="Needed to find shops near you">
+            <MapPin className="size-3" /> Location off: allow it, or add your address
+          </a>
+        )}
         {nearest && (
           <span className="hidden items-center gap-1 truncate font-mono text-[11px] text-white/35 sm:flex" title="Nearest pharmacy">
             <MapPin className="size-3" /> {nearest.name} · {nearest.distanceKm} km

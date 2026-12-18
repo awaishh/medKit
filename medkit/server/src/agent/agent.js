@@ -136,7 +136,14 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
     s.pendingOrder = null;
     if (YES_ONLY.test(text) || /\b(order it|go ahead|confirm)\b/i.test(text)) {
       const items = [{ medicineId: `cat_${p.id}`, name: p.brand, strength: p.strength, quantity: 1, offPrescription: true }];
-      const res = await createOrder(userId, items);
+      let res;
+      try {
+        res = await createOrder(userId, items);
+      } catch (e) {
+        const reply = hi ? "मुझे दवा भेजने के लिए आपकी लोकेशन चाहिए। कृपया ब्राउज़र में लोकेशन चालू करें, या प्रोफ़ाइल में घर का पता डालें।" : e.message;
+        remember(s, text, reply);
+        return { reply, cards: null, orderId: null, ambulance: false, emergency: false, family: null };
+      }
       const reply = hi
         ? `ठीक है, मैं ${p.label} का एक पैक मंगवा रही हूँ। पास की दुकानों से पूछा जा रहा है।`
         : `Okay, I am ordering one ${p.pack} of ${p.label}. The nearby shops are being checked, and you will hear updates.`;

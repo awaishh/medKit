@@ -26,7 +26,7 @@ export default function LiveMap({ rider, pickup, drop, lines = [], fit, follow }
   const fitKey = useRef("");
 
   useEffect(() => {
-    const m = L.map(el.current, { zoomControl: false, attributionControl: true, zoomSnap: 0.25 }).setView([28.572, 77.233], 15);
+    const m = L.map(el.current, { zoomControl: false, attributionControl: true, zoomSnap: 0.25 }).setView([22.6, 79.0], 5); // all of India until the real position arrives
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',

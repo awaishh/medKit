@@ -5,6 +5,7 @@ import { config, table } from "../config.js";
 import { putItem, getItem, scanAll, queryByUser, setAttr } from "../db/repo.js";
 import { getIO } from "../realtime/socket.js";
 import { notifyFamily } from "./family.js";
+import { currentLocation, NO_LOCATION } from "./location.js";
 
 const pending = new Map(); // `${orderId}:${shopId}` -> { resolve, timer }
 const userRoom = (u) => `user:${u}`;
@@ -30,8 +31,6 @@ function say(order, status, message, extra = {}) {
 
 const saveOrder = (order) => putItem(table("orders"), order);
 
-// Kamla ji's home (Lajpat Nagar, New Delhi): used when the browser location isn't available.
-export const DEMO_LOCATION = { lat: 28.5677, lng: 77.2433, source: "demo" };
 
 /** Distance between two {lat,lng} points in km. */
 export function distanceKm(a, b) {
@@ -69,16 +68,25 @@ export async function resolveItems(userId, requested = []) {
   return items;
 }
 
+/** Ask medShop to make sure its pharmacies are near this location (demo pharmacies follow the patient). */
+export async function shopsNear(loc) {
+  if (!loc?.lat) return;
+  await call(`${config.medshopUrl}/api/shops/near`, { lat: loc.lat, lng: loc.lng }).catch(() => {});
+}
+
 export async function createOrder(userId, items) {
   const user = (await getItem(table("users"), { userId })) || {};
+  // deliver to where the patient is now, never to a made-up place
+  const location = await currentLocation(userId, user);
+  if (!location) throw Object.assign(new Error(NO_LOCATION), { status: 400 });
   const order = {
     orderId: `ord_${uuid().slice(0, 8)}`,
     userId,
     patientName: user.name,
     patientPhone: user.phone,
     // delivering to where the patient is now: use that street address when we have one
-    address: user.location?.source === "browser" && user.location.address ? user.location.address : user.address,
-    location: user.location?.lat ? user.location : DEMO_LOCATION,
+    address: location.address || user.address,
+    location: { lat: location.lat, lng: location.lng, source: location.source },
     items,
     status: "SEARCHING",
     attempts: [],
@@ -96,6 +104,7 @@ export async function createOrder(userId, items) {
 
 async function runCascade(order) {
   let shops;
+  await shopsNear(order.location);
   try {
     // Shops have fixed locations; try the nearest one first.
     shops = (await call(`${config.medshopUrl}/api/shops`, null, "GET"))

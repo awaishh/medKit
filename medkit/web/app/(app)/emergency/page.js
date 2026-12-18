@@ -5,6 +5,7 @@ import { Siren, PhoneCall, Ambulance, Hospital, Navigation, Send, Loader2, Messa
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { getSocket, joinRoom } from "@/lib/socket";
+import { useLocation } from "@/lib/location";
 import { AmbulanceCard, FamilyCard, FamilyLog, CallScreen, familyCallScript, openWhatsApp, openBlank } from "@/components/EmergencyCards";
 import { cn } from "@/lib/utils";
 
@@ -26,8 +27,14 @@ export default function EmergencyPage() {
   const callTo = user.emergencyContactPhone || user.caregiverPhone;
   const who = (contact?.name || user.emergencyContactName || "Family").split(" ")[0];
 
+  // reload when a fresh location comes in, so the hospitals are the ones around the patient now
+  const here = useLocation();
+  const hereKey = here?.location ? `${here.location.lat},${here.location.lng}` : "";
   useEffect(() => {
     api("/api/emergency").then((d) => { setData(d); setAmbulance(d.ambulance); }).catch((e) => setError(e.message));
+  }, [hereKey]);
+
+  useEffect(() => {
     const s = getSocket();
     joinRoom(`user:${user.userId}`);
     const onAmb = (a) => setAmbulance(a);
@@ -131,7 +138,8 @@ export default function EmergencyPage() {
           <p className="mt-1 text-sm text-white/45">From OpenStreetMap, around {data?.location?.address || "your location"}.</p>
           <ul className="mt-4 divide-y divide-white/[0.06]" data-testid="hospitals">
             {!data && <li className="py-6 text-center"><Loader2 className="mx-auto size-5 animate-spin text-white/40" /></li>}
-            {data && !data.hospitals.length && <li className="py-4 text-sm text-white/45">Could not load hospitals right now. Call 108.</li>}
+            {data && !data.location && <li className="py-4 text-sm text-white/45">Location is off. Allow location in the browser, or add your home address in <Link href="/profile" className="text-coral">Profile</Link>, to see hospitals near you.</li>}
+            {data?.location && !data.hospitals.length && <li className="py-4 text-sm text-white/45">Could not load hospitals right now. Call 108.</li>}
             {data?.hospitals.map((h) => (
               <li key={`${h.name}${h.lat}`} className="flex items-center gap-3 py-3">
                 <div className="min-w-0 flex-1">

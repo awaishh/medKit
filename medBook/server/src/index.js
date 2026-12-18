@@ -33,19 +33,13 @@ function partner(req, res, next) {
   next();
 }
 
-// where each captain waits when idle (South Delhi, near the demo pharmacies)
-const BASES = {
-  rider_1: { lat: 28.5803, lng: 77.2262 },
-  rider_2: { lat: 28.5598, lng: 77.2297 },
-  rider_3: { lat: 28.5716, lng: 77.2512 },
-};
-const DEFAULT_BASE = { lat: 28.5803, lng: 77.2262 };
-const riderSpot = (r) => (r?.lat ? { lat: r.lat, lng: r.lng } : BASES[r?.riderId] || DEFAULT_BASE);
-// where the ride to the pharmacy starts: the captain's location, unless that is in another city
-// (e.g. location turned off), then about a kilometre from the pharmacy
+// where the captain really is: the phone's location (or where their last delivery ended). No made-up spot.
+const riderSpot = (r) => (r?.lat && r.locatedAt ? { lat: r.lat, lng: r.lng } : null);
+// where the ride to the pharmacy starts: the captain's location; if that is unknown (location off)
+// or in another city, about a kilometre from the pharmacy so the demo ride still makes sense
 function startFor(r, pickup) {
   const spot = riderSpot(r);
-  return distanceKm(spot, pickup) > 15 ? { lat: pickup.lat + 0.0078, lng: pickup.lng - 0.0062 } : spot;
+  return !spot || distanceKm(spot, pickup) > 15 ? { lat: pickup.lat + 0.0078, lng: pickup.lng - 0.0062 } : spot;
 }
 
 // ---------- helpers ----------
@@ -203,7 +197,7 @@ async function accept(job, rider) {
     etaMins: rideMins(job.toPickupKm) + 3 + rideMins(job.distanceKm),
     promisedMins: rideMins(job.toPickupKm) + 3 + rideMins(job.distanceKm) + 10,
     pin: job.pin || String(crypto.randomInt(1000, 10000)), // customer reads this out at the door
-    riderStart: job.riderStart || riderSpot(rider),
+    riderStart: job.riderStart || startFor(rider, job.pickup),
   });
   delete job.offeredTo;
   step(job, "ASSIGNED");
@@ -231,7 +225,8 @@ async function deliver(job) {
     delete rider.jobId;
     rider.lat = job.drop.lat;
     rider.lng = job.drop.lng;
-    await setFields(T.riders, { riderId: rider.riderId }, { status: "FREE", lat: rider.lat, lng: rider.lng }, ["jobId"]);
+    rider.locatedAt = new Date().toISOString(); // the captain is at the customer's door now
+    await setFields(T.riders, { riderId: rider.riderId }, { status: "FREE", lat: rider.lat, lng: rider.lng, locatedAt: rider.locatedAt }, ["jobId"]);
     toRider(rider.riderId, "rider:update", publicRider(rider));
   }
   retryWaiting().catch(() => {});
@@ -363,7 +358,7 @@ app.post("/api/jobs/:jobId/location", auth, async (q, res) => {
   if (typeof lat !== "number" || typeof lng !== "number") return res.status(400).json({ error: "lat, lng required" });
   const job = await get(T.jobs, { jobId: q.params.jobId });
   if (!job || job.riderId !== q.rider.riderId || !["ASSIGNED", "PICKED_UP", "ON_THE_WAY"].includes(job.status)) return res.status(409).json({ error: "Not your active job" });
-  await setFields(T.riders, { riderId: q.rider.riderId }, { lat, lng });
+  await setFields(T.riders, { riderId: q.rider.riderId }, { lat, lng, locatedAt: new Date().toISOString() });
   const live = { jobId: job.jobId, orderId: job.orderId, lat, lng, heading, remainingKm, etaMins, leg, at: Date.now() };
   toRider(q.rider.riderId, "job:location", live);
   res.json({ ok: true });

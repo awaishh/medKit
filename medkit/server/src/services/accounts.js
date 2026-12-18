@@ -76,6 +76,8 @@ export async function updateProfile(userId, body = {}) {
     if (isPhone) v = normalizePhone(v);
     user[f] = v;
   }
+  // a location worked out from the old home address is out of date: look it up again next time
+  if ("address" in body && user.location?.source !== "browser") delete user.location;
   user.updatedAt = new Date().toISOString();
   await putItem(T.users, user);
   return publicUser(user);

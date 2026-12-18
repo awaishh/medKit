@@ -7,7 +7,8 @@ import { requireAuth, verifyToken, requirePartner } from "./auth.js";
 import { ingestPrescription, listPrescriptions, getFile } from "./services/ingest.js";
 import { findMedicine } from "./services/rag.js";
 import { speak } from "./services/tts.js";
-import { getOrder, latestOrder, createOrder, resolveItems, handleShopResponse, handleDeliveryUpdate, handleRiderLocation, DEMO_LOCATION, distanceKm } from "./services/orders.js";
+import { getOrder, latestOrder, createOrder, resolveItems, handleShopResponse, handleDeliveryUpdate, handleRiderLocation, distanceKm, shopsNear } from "./services/orders.js";
+import { streetAddress, currentLocation } from "./services/location.js";
 import { signUp, logIn, getMe, updateProfile, resetShareId, publicCard, addSymptom, listSymptoms, deleteSymptom } from "./services/accounts.js";
 import { chat, resetSession } from "./agent/agent.js";
 import { analyzeSymptom } from "./services/symptomAI.js";
@@ -16,23 +17,6 @@ import { notifyFamily, familyLog } from "./services/family.js";
 import { bookAppointment, listAppointments } from "./services/appointments.js";
 
 // street address for a point (OpenStreetMap reverse geocoding), cached so we ask once per place
-const addrCache = new Map();
-async function streetAddress(p) {
-  const key = `${p.lat.toFixed(3)},${p.lng.toFixed(3)}`;
-  if (addrCache.has(key)) return addrCache.get(key);
-  try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=${p.lat}&lon=${p.lng}`, {
-      headers: { "User-Agent": "medkit-demo/1.0", "Accept-Language": "en" }, signal: AbortSignal.timeout(6000),
-    });
-    const a = (await r.json()).address || {};
-    const text = [a.house_number && a.road ? `${a.house_number} ${a.road}` : a.road, a.suburb || a.neighbourhood || a.quarter, a.city || a.town || a.village || a.state_district].filter(Boolean).join(", ");
-    if (text) addrCache.set(key, text);
-    return text || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 async function ping(url) {
@@ -94,21 +78,21 @@ export function createApp() {
   app.put("/api/me", async (req, res) => res.json(await updateProfile(req.userId, req.body)));
   app.post("/api/me/share", async (req, res) => res.json(await resetShareId(req.userId)));
 
-  // Location from the browser (or the saved home location)
+  // The patient's current location: live from the browser, else the last one we had, else the home address
   app.post("/api/me/location", async (req, res) => {
-    const { lat, lng, accuracy, source } = req.body || {};
-    const loc = source === "demo" || !Number.isFinite(Number(lat))
-      ? { ...DEMO_LOCATION, updatedAt: new Date().toISOString() }
-      : { lat: Number(lat), lng: Number(lng), accuracy: Math.round(Number(accuracy) || 0), source: "browser", updatedAt: new Date().toISOString() };
-    if (loc.source === "browser") { const addr = await streetAddress(loc); if (addr) loc.address = addr; }
-    nearestHospitals(loc).catch(() => {}); // warm up, so an ambulance can be booked instantly
-    await setAttr(table("users"), { userId: req.userId }, "location", loc);
-    // demo pharmacies follow the patient: if none is nearby, medShop moves them close to this location
-    if (loc.source === "browser") {
-      await fetch(`${config.medshopUrl}/api/shops/near`, {
-        method: "POST", headers: { "Content-Type": "application/json", "X-Partner-Key": config.partnerKey }, body: JSON.stringify({ lat: loc.lat, lng: loc.lng }), signal: AbortSignal.timeout(10000),
-      }).catch(() => {});
+    const { lat, lng, accuracy } = req.body || {};
+    let loc;
+    if (Number.isFinite(Number(lat)) && Number.isFinite(Number(lng)) && req.body?.source !== "demo") {
+      loc = { lat: Number(lat), lng: Number(lng), accuracy: Math.round(Number(accuracy) || 0), source: "browser", updatedAt: new Date().toISOString() };
+      const addr = await streetAddress(loc);
+      if (addr) loc.address = addr;
+      await setAttr(table("users"), { userId: req.userId }, "location", loc);
+    } else {
+      loc = await currentLocation(req.userId); // location turned off in the browser
     }
+    if (!loc) return res.json({ location: null, nearestShops: [] });
+    nearestHospitals(loc).catch(() => {}); // warm up, so an ambulance can be booked instantly
+    await shopsNear(loc); // demo pharmacies follow the patient: medShop moves them close if none is nearby
     const shops = await fetch(`${config.medshopUrl}/api/shops`, { headers: { "X-Partner-Key": config.partnerKey }, signal: AbortSignal.timeout(3000) }).then((r) => r.json()).catch(() => []);
     const nearest = shops
       .filter((s) => s.lat)
@@ -120,8 +104,8 @@ export function createApp() {
   // Emergency: nearest hospitals, ambulance (demo dispatch), family contact
   app.get("/api/emergency", async (req, res) => {
     const me = await getMe(req.userId);
-    const loc = me.location?.lat ? me.location : DEMO_LOCATION;
-    const [ambulance, hospitals, family] = await Promise.all([currentAmbulance(req.userId), nearestHospitals(loc), familyLog(req.userId)]);
+    const loc = await currentLocation(req.userId);
+    const [ambulance, hospitals, family] = await Promise.all([currentAmbulance(req.userId), loc ? nearestHospitals(loc) : [], familyLog(req.userId)]);
     res.json({ ambulance, hospitals, family, location: loc });
   });
   app.get("/api/emergency/ambulance", async (req, res) => res.json(await currentAmbulance(req.userId)));

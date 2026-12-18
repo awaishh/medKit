@@ -5,7 +5,8 @@ import crypto from "crypto";
 import { config, table } from "../config.js";
 import { getItem, setAttr } from "../db/repo.js";
 import { getIO } from "../realtime/socket.js";
-import { DEMO_LOCATION, distanceKm } from "./orders.js";
+import { distanceKm } from "./orders.js";
+import { currentLocation } from "./location.js";
 import { notifyFamily, whatsappLink } from "./family.js";
 
 const hospitalCache = new Map();
@@ -88,9 +89,10 @@ const mapsLink = (p) => `https://maps.google.com/?q=${p.lat},${p.lng}`;
  */
 export async function bookAmbulance(userId, { reason = "" } = {}) {
   const user = (await getItem(table("users"), { userId })) || {};
-  const home = user.location?.lat ? user.location : DEMO_LOCATION;
-  const hospitals = hospitalCache.get(`${home.lat.toFixed(2)},${home.lng.toFixed(2)}`) || []; // already looked up when the location came in
-  const address = home.address || user.address || "";
+  // where the patient is now; in an emergency we still send the request without it, and say so
+  const home = await currentLocation(userId, user);
+  const hospitals = home ? hospitalCache.get(`${home.lat.toFixed(2)},${home.lng.toFixed(2)}`) || [] : []; // already looked up when the location came in
+  const address = home?.address || user.address || "";
   const why = String(reason || "").replace(/\s+/g, " ").trim().slice(0, 160);
   const lines = [
     "EMERGENCY: ambulance needed",
@@ -100,7 +102,7 @@ export async function bookAmbulance(userId, { reason = "" } = {}) {
     user.conditions && `Conditions: ${user.conditions}`,
     user.allergies && `Allergies: ${user.allergies}`,
     address && `Address: ${address}`,
-    `Location: ${mapsLink(home)}`,
+    home ? `Location: ${mapsLink(home)}` : "Location: not shared, please call the patient",
     user.emergencyContactName && `Family contact: ${user.emergencyContactName}${user.emergencyContactPhone ? ` ${user.emergencyContactPhone}` : ""}`,
     hospitals[0] && `Nearest hospital: ${hospitals[0].name} (${hospitals[0].distanceKm} km)`,
     "Sent from medKit",
@@ -115,7 +117,7 @@ export async function bookAmbulance(userId, { reason = "" } = {}) {
     waLink: whatsappLink(config.ambulanceWhatsapp, message),
     family: user.emergencyContactName ? { name: user.emergencyContactName, phone: user.emergencyContactPhone || null } : null,
     nearestHospital: hospitals[0] ? { name: hospitals[0].name, distanceKm: hospitals[0].distanceKm, phone: hospitals[0].phone || null } : null,
-    home: { lat: home.lat, lng: home.lng, address },
+    home: home ? { lat: home.lat, lng: home.lng, address } : { address },
     createdAt: new Date().toISOString(),
   };
   await setAttr(table("users"), { userId }, "ambulance", a);
@@ -123,7 +125,7 @@ export async function bookAmbulance(userId, { reason = "" } = {}) {
   notifyFamily(userId, {
     kind: "ambulance", force: true,
     subject: `Ambulance requested for ${user.name || "your family member"}`,
-    text: `${user.name || "Your family member"} asked for an ambulance through medKit${why ? ` (${why})` : ""}. Location: ${mapsLink(home)}${address ? ` (${address})` : ""}. Please call them now.`,
+    text: `${user.name || "Your family member"} asked for an ambulance through medKit${why ? ` (${why})` : ""}. ${home ? `Location: ${mapsLink(home)}${address ? ` (${address})` : ""}.` : address ? `Address: ${address}.` : ""} Please call them now.`,
   }).catch((e) => console.warn("family notify failed:", e.message));
   return a;
 }

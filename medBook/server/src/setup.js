@@ -4,9 +4,6 @@ import crypto from "crypto";
 import { CreateTableCommand, waitUntilTableExists } from "@aws-sdk/client-dynamodb";
 import { ddbRaw, put, T } from "./db.js";
 
-// idle spots, same as BASES in index.js
-const BASES = { rider_1: { lat: 28.5803, lng: 77.2262 }, rider_2: { lat: 28.5598, lng: 77.2297 }, rider_3: { lat: 28.5716, lng: 77.2512 } };
-
 const tables = [
   { TableName: T.riders, key: "riderId" },
   { TableName: T.jobs, key: "jobId" },
@@ -35,6 +32,6 @@ const riders = [
 for (const r of riders) {
   const salt = crypto.randomBytes(16).toString("hex");
   const passwordHash = `${salt}:${crypto.scryptSync("123456", salt, 64).toString("hex")}`;
-  await put(T.riders, { ...r, ...BASES[r.riderId], passwordHash });
+  await put(T.riders, { ...r, passwordHash }); // no seeded position: the phone reports where the captain is
   console.log("✅ rider", r.name, `<${r.email}>`);
 }

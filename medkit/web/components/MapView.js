@@ -14,7 +14,7 @@ export default function MapView({ pickup, drop, rider, route, height = "100%", p
   const layers = useRef({});
 
   useEffect(() => {
-    map.current = L.map(el.current, { zoomControl: true, attributionControl: true }).setView([28.57, 77.235], 14);
+    map.current = L.map(el.current, { zoomControl: true, attributionControl: true }).setView([22.6, 79.0], 5); // all of India until the markers arrive
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
