@@ -1,91 +1,153 @@
 # medKit
 
-A voice-first medication assistant for elderly patients. medKit reads uploaded prescriptions, answers questions about them, and orders medicines from nearby pharmacies, with home delivery and live spoken updates.
+*A voice-first medicine assistant for elderly people.* medKit remembers every prescription, answers questions about them in plain words by voice (English or Hindi), and gets medicines delivered from the nearest pharmacy, so nobody has to step out in the cold.
 
-Built for the **Winter Hacks** hackathon on AWS.
+Built for the *Winter Hacks* hackathon on *AWS*.
+
+### 🌐 Live demo
+
+| App | Who it's for | Link |
+|---|---|---|
+| *medKit* | Patient and family | *https://medkit.website* |
+| *medShop* | Pharmacy owners | *https://shop.medkit.website* |
+| *medBook* | Delivery riders (captains) | *https://book.medkit.website* |
+
+| Demo login | Email | Password |
+|---|---|---|
+| Patient (medKit) | demo@gmail.com | 123456 |
+| Pharmacy 1, City Care (medShop) | citycare@gmail.com | 123456 |
+| Pharmacy 2, Apollo Medicos (medShop) | apollo@gmail.com | 123456 |
+| Rider (medBook) | captain@gmail.com | 123456 |
+
+> Allow *location* and *microphone* access when the browser asks: medKit finds the pharmacies near you and listens to your voice.
 
 ---
 
-## Overview
+## Contents
+- [The problem](#the-problem)
+- [What medKit does](#what-medkit-does)
+- [Architecture](#architecture)
+- [The AI agent](#the-ai-agent)
+- [Features](#features)
+- [Safety](#safety)
+- [Tech stack](#tech-stack)
+- [Run it locally](#run-it-locally)
+- [Demo walkthrough](#demo-walkthrough)
+- [Deployment](#deployment)
+- [Scripts](#scripts)
+- [Project structure](#project-structure)
+- [Security](#security)
+- [Roadmap](#roadmap)
 
-Many elderly patients find it hard to visit a pharmacy, especially in winter, and often don't remember the exact medicine or strength a doctor prescribed. medKit addresses both problems:
+---
 
-1. **Prescription memory.** Prescriptions are uploaded once as photos. A vision model extracts each medicine (name, strength, dosage, frequency, instructions, prescribing doctor and date), and the records are indexed for retrieval-augmented generation (RAG).
-2. **Grounded answers.** The patient speaks naturally ("I need my thyroid medicine"). The assistant answers only from the stored prescriptions and always cites the source, for example: "In your prescription from Dr. S. Sharma dated 2 November 2026, I found Thyronorm 50 mcg, one tablet every morning before breakfast." When a medicine appears in several prescriptions, the latest one is used.
-3. **Ordering with fallback.** After explicit confirmation, the order is sent to the nearest pharmacy. Each pharmacy has a configurable window (60 s by default) to confirm stock and delivery. If it declines or doesn't answer, the next nearest pharmacy is asked.
-4. **Delivery tracking.** When a pharmacy accepts, a delivery job is booked with a rider, and every step (assigned, picked up, on the way, delivered) is shown and spoken to the patient.
-5. **Family and doctor.** The family contact gets order updates (WhatsApp message ready to send, and email through Amazon SES when set up), and a doctor appointment is one WhatsApp message away. If something sounds serious, the assistant tells the patient to call 108.
-6. **Medicines without a prescription.** If the patient asks for a medicine that is not in their prescriptions, medKit says so, explains what the medicine is used for and orders it only after they confirm. Prescription-only medicines (antibiotics, BP, thyroid, diabetes and similar) are never ordered without a prescription.
+## The problem
 
-## System architecture
+Elderly people often find it hard to get to a pharmacy, especially in winter, and many don't remember the exact name or strength of the medicine their doctor prescribed. Typing into apps is hard for them too. Families worry, but can't always be there.
 
-The system is three independent services. Each has its own API server, web front end and DynamoDB tables, and they communicate only through HTTP APIs and webhooks.
+## What medKit does
 
-| Service | Role | API | Web |
+1. *Remembers prescriptions.* Upload a photo once. A vision model reads every medicine (name, strength, dose, timing, doctor, date), and the records are indexed for retrieval (RAG).
+2. *Answers from them, by voice.* "I need my thyroid medicine" → "In your prescription from Dr. S. Sharma dated 2 November 2026, I found Thyronorm 50 mcg, one tablet every morning before breakfast. Shall I order one strip?" When a medicine appears on several prescriptions, the latest one wins, and a dose change is pointed out.
+3. *Orders from the nearest pharmacy.* After a clear "yes" ("haan", "hnn order kro" and many more work), the order goes to the nearest pharmacy. Each pharmacy has *4 minutes* to confirm; if it declines or doesn't answer, the next nearest is asked.
+4. *Delivers and tracks.* A rider is booked with the pharmacy as pickup and the patient's current location as drop-off. Every step is shown, spoken and pushed as a notification on any page, with a live map and a delivery PIN.
+5. *Helps with everyday problems.* For a headache or acidity it suggests one common over-the-counter medicine, checked against allergies and conditions, always with "please consult your doctor".
+6. *Keeps family and doctor close.* "Tell my son I took my medicine" opens WhatsApp with the message ready. Doctor appointments are one tap from a list of your own doctors.
+
+## Architecture
+
+### 1. Overall architecture
+
+Three independent apps, each with its own website, API server and DynamoDB tables. They talk only through HTTP APIs and webhooks, signed with a shared partner key. The red numbers follow one request, from "I need my thyroid medicine" to the delivery.
+
+![medKit overall architecture](docs/medkit-architecture.png)
+
+*Detailed view:* every app, its parts, the AWS services and the order flow.
+
+![medKit detailed architecture](docs/medkit-architecture-detailed.png)
+
+| App | Role | API | Web |
 |---|---|---|---|
-| `medkit/` | Patient assistant: voice chat, prescriptions, RAG, profile, ordering engine | `:4000` | `:3000` |
-| `medShop/` | Pharmacy partner portal: each pharmacy signs in to its own order checklist and stock | `:4001` | `:3001` |
-| `medBook/` | Delivery partner (captain) app: order offers, pickup and drop-off | `:4002` | `:3002` |
+| medkit/ | Patient assistant: voice chat, prescriptions, RAG agent, ordering engine | :4000 | :3000 |
+| medShop/ | Pharmacy partner portal: each pharmacy's order checklist and stock | :4001 | :3001 |
+| medBook/ | Delivery partner (captain) app: offers, navigation, pickup and drop-off | :4002 | :3002 |
 
-```mermaid
-flowchart LR
-  P["Patient<br/>medKit web :3000"] <--> K["medKit API :4000<br/>agent · RAG · orders"]
-  K -- "order request (timeout)" --> S["medShop API :4001"]
-  S -- "accept / decline (webhook)" --> K
-  K -- "delivery job" --> B["medBook API :4002"]
-  B -- "status updates (webhook)" --> K
-  S <--> SW["Pharmacy portal :3001"]
-  B <--> BW["Captain app :3002"]
+*Order flow:* patient says yes → request to the nearest pharmacy → accepted? (declined or silent for 4 minutes = the next nearest pharmacy) → delivery job to a rider → live status and GPS back to the patient → Amazon Polly speaks every update.
 
-  K --> S3[("Amazon S3<br/>prescription images")]
-  K --> DDB[("Amazon DynamoDB")]
-  S --> DDB
-  B --> DDB
-  K --> POL["Amazon Polly<br/>speech"]
-  K --> AI["Ollama (local)<br/>Qwen3-VL · Qwen3 · nomic-embed"]
-```
+### 2. OCR + RAG architecture
 
-### Prescription pipeline
-1. The image is stored in **Amazon S3**.
-2. `qwen3-vl:4b-instruct` performs OCR on the photo.
-3. `qwen3:4b-instruct` converts the text into structured JSON (medicines, doctor, date, confidence).
-4. Each medicine is embedded with `nomic-embed-text` and stored in **Amazon DynamoDB**.
+How a prescription is read once (OCR), and how every question is answered from it (RAG: retrieve the saved facts first, then let the AI answer using only those facts).
 
-### Conversation (RAG)
-For every user message, the most relevant medicines are retrieved (cosine similarity plus everyday-term matching, with the latest prescription taking priority). They are passed to the model as the only facts it may use. Ordering is exposed to the model as a tool, and the server checks for explicit user confirmation before placing an order.
+![medKit OCR and RAG architecture](docs/medkit-architecture-ocr-rag.png)
+
+*A. Reading a prescription (OCR), once per upload*
+1. The photo or PDF is saved privately to *Amazon S3*, then straightened and resized.
+2. *Gemini* reads the printed or handwritten text off the photo.
+3. *Gemini* turns it into structured data: medicines, doctor, date and a confidence level per item.
+4. medKit cleans it up: removes "Tab.", turns 1-0-1 into "morning and night", and adds everyday words ("sugar", "BP", "thyroid").
+5. *Gemini embeddings* (gemini-embedding-001) turn each medicine into a search vector.
+6. Everything is saved to *Amazon DynamoDB*; low-confidence items are flagged for review.
+
+*B. Answering a question (RAG), on every message*
+1. The patient speaks or types: "I need my thyroid tablet".
+2. The question becomes a search vector with the same Gemini embedding model.
+3. It is compared with every saved medicine (cosine similarity, plus a bonus for shared words).
+4. Only strong matches are kept; no match means "not found", never a guess.
+5. If a medicine is on several prescriptions, the newest wins and the older strength is mentioned.
+6. *Gemini* answers from those records only, naming the doctor and date, and asks before ordering.
+7. The reply is shown on screen and spoken by *Amazon Polly*; a clear "yes" starts the order.
+
+## The AI agent
+
+medKit is a *tool-calling agent with RAG, built directly on **Google Gemini's* native function calling (no LangChain), so every step can be guarded in code.
+
+- *Tools:* find_medicine, list_current_medicines, place_order, get_order_status, message_family, book_appointment
+- *Loop:* the model calls a tool, the code runs it, the result goes back, up to 6 steps per turn
+- *Memory:* the conversation per chat session
+- *Guardrails in code:* ordering needs an explicit "yes"; family messages and appointments are always actually written; emergencies always get "call 108"; replies are cleaned (no repeats or emojis)
+- *Models:* gemini-3.5-flash-lite for chat and reading prescriptions, gemini-embedding-001 for search vectors
 
 ## Features
 
-**Patient app (medKit)**
-- Voice conversation in English or Hindi: browser speech recognition for input, Amazon Polly (neural voice) for output, with a text fallback
-- Answers cite the doctor and date; the assistant never states a dose that isn't in a prescription
-- Order tracking with prices, product images, a live delivery map and spoken status updates
-- Prescription upload with extracted results shown for review
-- Home page, then email sign-up / log in; a sidebar app with a Perplexity-style chat as the first screen
-- Profile with medical and emergency-contact details; required fields are enforced on the profile page, not at sign-up
-- **QR emergency medical card**: a public, revocable link showing blood group, allergies, conditions, current medicines and emergency contacts (no address or login data)
-- **3D body check**: tap the exact spot on a male or female 3D body; the AI maps it to a likely condition (e.g. headache, knee pain) and suggests medicines from your prescriptions or common over-the-counter options, with emergency prompts for severe symptoms
-- Browser geolocation: pharmacies are contacted nearest first
+### medKit: patient app
+- *Voice chat* in English or Hindi: browser speech recognition in, Amazon Polly neural voice out, with typing as a fallback
+- *Thinking indicator, replies that type out word by word*, and a chat that scrolls with the conversation
+- *Prescriptions*: upload a photo, review what was read; answers always cite the doctor and date
+- *Order any medicine*:
+  - from your prescriptions
+  - or by name ("order paracetamol", "mujhe pads chahiye", "order an inhaler"): medKit explains what it is for and asks before ordering
+  - prescription-only medicines (antibiotics, inhalers…) are explained with a reminder to keep the prescription ready
+- *74 products* at the partner pharmacies: everyday medicines, antibiotics, inhalers, cough and cold, stomach, vitamins, *women's care (sanitary pads, liners, period pain)*, first aid and skin care
+- *Order tracking*: prices, product images, a live map with the rider moving, a delivery PIN, spoken updates, and notifications on every page
+- *Your doctors*: saved doctors plus those found on your prescriptions; pick one and book in one tap (WhatsApp to the doctor's own number, or the clinic line). A one-time form books any other doctor without saving them. The chat can book too ("book an appointment with Dr. Sharma")
+- *Family messages*: "message my son…", "Amit ko bata do…" → WhatsApp opens with the message ready; order updates can be shared automatically
+- *3D body check*: tap where it hurts on a 3D body; the AI suggests what it commonly is, your relevant prescribed medicines or a safe over-the-counter option, and when to see a doctor
+- *QR medical card*: a public, revocable link with blood group, allergies, conditions, current medicines and the emergency contact
+- *Current location everywhere*: GPS, then the last known location, then the home address; addresses are always shown in English letters
 
-**Pharmacy portal (medShop)**
-- Two independent pharmacies (City Care Pharmacy, Apollo Medicos). Each owner signs in with email + password and sees only their own pharmacy's orders, stock and activity; accounts are provisioned, there is no sign-up
-- Order checklist: medKit orders arrive live with a sound and a countdown. Each item shows the pharmacy's stock; tick "Med available to customer" to accept, or "Not available" to pass the order to the next pharmacy
-- Medicine catalogue and stock: 30 medicines with in stock / low / out of stock status, search and filters; owners edit stock, and accepted orders reduce it automatically
-- Activity log of sign-ins, order decisions (with who made them) and stock changes
+### medShop: pharmacy portal
+- Two independent pharmacies (City Care Pharmacy, Apollo Medicos); each owner sees only their own orders and stock
+- *Order checklist: medKit orders arrive live with a sound and a 4-minute countdown; each item shows the pharmacy's stock; tick **available* to accept, or *Not available* to pass it on
+- *Medicine catalogue and stock*: 74 products with stock status, search and category filters (incl. Women's Care, First Aid & Skin); accepted orders reduce stock automatically
+- Owner accounts only (no public sign-up); sessions end on sign-out; 5 wrong passwords lock an account for 5 minutes
 
-**Doctor, family and safety (medKit)**
-- Doctor appointments (sidebar, Body check, or "book an appointment" in chat) open WhatsApp to the clinic number (`DOCTOR_WHATSAPP`) with the patient's details, reason, preferred time and current medicines; the patient presses Send
-- For small everyday problems the assistant may suggest one common over-the-counter medicine (checked against allergies and conditions), always ending with "please consult your doctor"
-- A message that sounds like an emergency (chest pain, a fall, too many tablets...) always gets "please call 108 now"
-- Family messages: order accepted, out for delivery, delivered or failed; "tell my son ..." in the chat opens WhatsApp with the message ready
+### medBook: delivery captain app
+- Mobile app in a phone frame; email and password login and sign-up
+- On/off duty; offers go to on-duty captains with a 30-second countdown and pass on if declined
+- Offer card with payout, pickup and drop-off, an alert sound and swipe-to-accept
+- Turn-by-turn navigation on real roads (OpenStreetMap + OSRM); the live position is streamed to the patient's map
+- Item checklist at the pharmacy and a 4-digit delivery PIN at the door
+- Order history, earnings (today and last 7 days) and profile
 
-**Delivery captain app (medBook)**
-- Mobile-first app in a phone frame, with email + password login and sign-up
-- On/off duty toggle; new orders are offered to on-duty captains with a 30-second countdown, and a declined or expired offer moves to the next captain
-- Offer card with payout, pickup and drop-off, a countdown ring, an alert sound and swipe-to-accept
-- Turn-by-turn navigation on real roads (OpenStreetMap routing via OSRM): the scooter moves along the route with a live ETA, and its position is streamed to the patient's map in medKit
-- Item checklist at the pharmacy, and a 4-digit delivery PIN (shown to the patient in medKit) to complete the drop-off
-- Bottom tabs for order history, earnings (today and the last 7 days) and profile
+## Safety
+
+- Answers about prescribed medicines come only from the prescriptions, with the source
+- Never changes, stops or doubles a prescribed dose; a *missed dose* gets a fixed safe answer ("don't take two together, ask your doctor or pharmacist")
+- Everyday advice only from a small vetted list of over-the-counter medicines, filtered against the patient's allergies and conditions, always ending with "please consult your doctor"
+- Medicines the patient is *allergic* to are never ordered
+- Anything that sounds like an *emergency* (chest pain, a fall, too many tablets…) always gets "call 108 now" and an offer to message the family
+- Talk of *self-harm* gets a fixed, caring reply with the Tele-MANAS helpline (14416) and 108, and ordering is paused
+- Nothing is ordered without an explicit confirmation from the patient
 
 ## Tech stack
 
@@ -93,151 +155,135 @@ For every user message, the most relevant medicines are retrieved (cosine simila
 |---|---|
 | Front end | Next.js 16, React 19, Tailwind CSS v4, shadcn/ui, Lucide icons, three.js, Leaflet (OpenStreetMap), Socket.IO client |
 | Back end | Node.js 22, Express 5, Socket.IO |
-| Cloud (AWS, `ap-southeast-2`) | Amazon S3, Amazon DynamoDB, Amazon Polly |
-| AI (local) | Ollama with `qwen3-vl:4b-instruct`, `qwen3:4b-instruct`, `nomic-embed-text` |
-| AI (optional) | Google Gemini, switchable per task via environment variables |
+| AWS (ap-southeast-2) | Amazon DynamoDB, Amazon S3, Amazon Polly, Amazon EC2 (live site), IAM roles, Amazon SES (optional family emails) |
+| AI | Google Gemini: gemini-3.5-flash-lite (agent chat, OCR and structuring), gemini-embedding-001 (RAG embeddings) |
+| Hosting | EC2 + Caddy (automatic HTTPS) + PM2, domain medkit.website |
 
-## Getting started
+## Run it locally
 
 ### Prerequisites
 - Node.js 20 or later
-- An AWS account with access to S3, DynamoDB and Polly, and an AWS CLI profile (default name `medkit`)
-- [Ollama](https://ollama.com) with the following models:
-  ```bash
-  ollama pull qwen3:4b-instruct
-  ollama pull qwen3-vl:4b-instruct
-  ollama pull nomic-embed-text
-  ```
-- A GPU with about 6 GB of VRAM is recommended for the local models
+- An AWS account with DynamoDB, S3 and Polly, and an AWS CLI profile named medkit (aws configure --profile medkit)
+- A *Google Gemini API key* (free from [Google AI Studio](https://aistudio.google.com))
 - Chrome or Edge, for voice input
 
-### Installation
-```bash
+### Install
+bash
 git clone https://github.com/awaishh/medKit.git
 cd medKit
 npm run install:all
-```
 
-### Configuration
-Copy the template and fill in your values:
-```bash
+
+### Configure
+bash
 cp .env.example medkit/server/.env
-```
 
-| Variable | Description |
+
+| Variable (medkit/server/.env) | Description |
 |---|---|
-| `AWS_REGION`, `AWS_PROFILE` | AWS region and CLI profile |
-| `S3_BUCKET` | Bucket for prescription images |
-| `LLM_PROVIDER`, `OCR_PROVIDER`, `EMBED_PROVIDER` | `ollama` (default) or `gemini` |
-| `OLLAMA_*`, `GEMINI_*` | Model names and keys |
-| `POLLY_VOICE_ID`, `POLLY_ENGINE` | Voice settings (default `Kajal`, `neural`) |
-| `SHOP_TIMEOUT_SECONDS` | How long each pharmacy has to respond before the next one is asked (default 240 = 4 minutes) |
-| `AUTH_SECRET` | Secret used to sign login tokens (use a long random value) |
-| `PARTNER_KEY` | Shared secret for calls between medKit, medShop and medBook. Put the same long random value in all three `.env` files |
-| `SES_FROM` | Verified Amazon SES sender address for family emails. Leave empty to turn email off (WhatsApp messages still work) |
-| `DOCTOR_WHATSAPP` | WhatsApp number of the clinic that receives appointment requests (default `6201664423`) |
+| AWS_REGION, AWS_PROFILE | AWS region and CLI profile |
+| S3_BUCKET | Private bucket for prescription photos |
+| DDB_TABLE_PREFIX | Table name prefix (default medkit_) |
+| LLM_PROVIDER, OCR_PROVIDER, EMBED_PROVIDER | gemini |
+| GEMINI_API_KEY | Your Gemini API key |
+| GEMINI_CHAT_MODEL, GEMINI_EMBED_MODEL | gemini-3.5-flash-lite, gemini-embedding-001 |
+| POLLY_VOICE_ID, POLLY_ENGINE | Voice (default Kajal, neural) |
+| SHOP_TIMEOUT_SECONDS | How long each pharmacy has to answer (default 240 = 4 minutes) |
+| AUTH_SECRET | Long random secret for login tokens |
+| PARTNER_KEY | Shared secret between the three apps: the same long random value in all three .env files |
+| DOCTOR_WHATSAPP | Clinic line for doctors without their own number (default 6201664423) |
+| SES_FROM | Optional verified Amazon SES sender for family emails (WhatsApp works without it) |
 
-`medShop/server/.env` and `medBook/server/.env` need `AWS_REGION`, `AWS_PROFILE`, `PORT`, `WEB_ORIGIN` and the same `PARTNER_KEY` as medKit.
+medShop/server/.env and medBook/server/.env need AWS_REGION, AWS_PROFILE, PORT, WEB_ORIGIN and the same PARTNER_KEY (optional TABLE_PREFIX for separate tables). AWS keys stay in the AWS CLI profile and are never stored in the repository.
 
-AWS credentials are read from the AWS CLI profile and are never stored in the repository.
+### Set up and run
+bash
+npm run setup        # create the DynamoDB tables and demo data (patient, 2 pharmacies, 3 captains)
+npm run check        # check S3, DynamoDB, Polly and Gemini
+npm run demo:reset   # clear orders and load the sample prescriptions
+npm run dev          # start all three apps (6 processes)
 
-### Setup and run
-```bash
-npm run setup        # create DynamoDB tables and seed demo data (patient, 2 pharmacies, 3 delivery captains)
-npm run check        # verify S3, DynamoDB, Polly and Ollama connectivity
-npm run demo:reset   # clear orders in all services and load the sample prescriptions
-npm run dev          # start all three APIs and web apps
-```
 
-| Application | URL |
+| App | Local URL |
 |---|---|
-| Patient app | http://localhost:3000 |
-| Pharmacy portal (open two tabs: one per pharmacy) | http://localhost:3001 |
-| Delivery captain app | http://localhost:3002 |
+| medKit | http://localhost:3000 |
+| medShop (open two tabs, one per pharmacy) | http://localhost:3001 |
+| medBook | http://localhost:3002 |
 
-Demo accounts:
-- Patient app: email `demo@gmail.com`, password `123456`
-- Captain app: email `captain@gmail.com`, password `123456`
-- Pharmacy owners: `citycare@gmail.com` (City Care Pharmacy) and `apollo@gmail.com` (Apollo Medicos), password `123456`. The session belongs to the browser tab, so each tab can be signed in to a different pharmacy
+## Demo walkthrough
 
-## Live demo (deployment)
+1. Open medKit, medShop (two tabs: City Care and Apollo) and medBook side by side, and log in with the demo accounts.
+2. In medKit, say or type *"I need my thyroid medicine". It cites the latest prescription and asks to order; say *"yes"**.
+3. City Care (nearest) gets the order with a 4-minute countdown. Its Thyronorm 50 is out of stock, so press *Not available*.
+4. Apollo Medicos gets it next. Tick *available*.
+5. In medBook, go on duty and swipe to accept. Follow the route to the pharmacy (*Skip* fast-forwards), tick the items, confirm pickup, ride to the patient and enter the *PIN* shown in medKit.
+6. medKit shows and speaks every step, with the rider moving on the map, until *delivered*.
 
-The three apps run online on one AWS EC2 server (Sydney), each with its own address:
+More to try: "I have a headache", "mujhe pads chahiye", "message my son that I took my medicine", "book an appointment with my doctor", "I forgot my tablet this morning".
 
-| App | Website | API |
-|---|---|---|
-| medKit (patient) | https://medkit.website | https://api.medkit.website |
-| medShop (pharmacy) | https://shop.medkit.website | https://api.shop.medkit.website |
-| medBook (delivery) | https://book.medkit.website | https://api.book.medkit.website |
+## Deployment
 
-Logins are the same demo accounts as locally (patient `demo@gmail.com`, pharmacies `citycare@gmail.com` / `apollo@gmail.com`, captain `captain@gmail.com`, password `123456`).
+The live site runs on one *AWS EC2* server in Sydney with a fixed IP:
 
-How it is set up:
-- **AWS**: one EC2 `t3.medium` with a fixed (Elastic) IP; an IAM role gives it DynamoDB, S3 and Polly access, so no AWS keys are stored on it. The online site uses its own `prod_` tables and bucket, separate from local development.
-- **Domain and HTTPS**: `medkit.website` (DNS A records point every name to the server's fixed IP); Caddy gets the certificates automatically. Browsers need HTTPS for location and the microphone.
-- **AI**: online the app uses Google Gemini (chat and prescription reading `gemini-3.5-flash-lite`, embeddings `gemini-embedding-001`); locally it uses Ollama. The provider is chosen in each server's `.env`, so the code is the same.
-- **Processes**: PM2 runs the six parts and restarts them on crash or reboot ([deploy/ecosystem.config.cjs](deploy/ecosystem.config.cjs), [deploy/Caddyfile](deploy/Caddyfile)).
-
-Update the live site after committing: `bash deploy/update.sh` (uploads the latest commit, builds the websites and restarts; the server's own `.env` files are kept).
-
-Changing the domain: point the DNS records at the server IP, replace the hostnames in `/etc/caddy/Caddyfile` ([deploy/Caddyfile](deploy/Caddyfile)), update `WEB_ORIGIN` in the three server `.env` files and `NEXT_PUBLIC_API_URL` in the three `web/.env.production` files on the server, then run `bash deploy/update.sh`.
-
-## Usage walkthrough
-
-1. Open the four URLs above in separate browser windows. The patient app starts at a home page; log in with the demo account to reach the chat. Allow microphone and location access when prompted.
-2. In the patient app, say or type "I need my thyroid medicine". The assistant cites the latest prescription and asks for confirmation. Reply "yes".
-3. In two tabs of the pharmacy portal, sign in as City Care Pharmacy and as Apollo Medicos. Pharmacy 1 (nearest) receives the order in its checklist. Its Thyronorm 50 is out of stock, so click **Not available** (or let the timer run out).
-4. Pharmacy 2 receives the order. Tick **Med available to customer**.
-5. In the captain app, log in and swipe **Go on duty** (before or after the order). Swipe to accept the offer and follow the route to the pharmacy (**Skip** fast-forwards the ride). Tick the items, swipe to confirm pickup, ride to the customer and enter the delivery PIN shown in the patient app.
-6. The patient app shows and speaks each step until delivery is complete.
-
-Locations follow the browser. The patient app and the captain app use the device's current location (allow location access when asked). If the patient is more than 8 km from the demo pharmacies, the two pharmacies move to real streets about 0.5 km and 1.4 km away (addresses from OpenStreetMap). With location turned off, medKit uses the last known location or the home address from the profile. For shorter demos, set `SHOP_TIMEOUT_SECONDS=15`.
+- *Six HTTPS addresses* (three websites, three APIs) under medkit.website; *Caddy* handles certificates; www and old links redirect
+- *PM2* runs the six parts and restarts them on crash or reboot ([deploy/ecosystem.config.cjs](deploy/ecosystem.config.cjs), [deploy/Caddyfile](deploy/Caddyfile))
+- An *IAM role* gives the server DynamoDB, S3 and Polly access, so no AWS keys are stored on it
+- The live site has its own prod_ tables and bucket, separate from local development
+- Update after committing: bash deploy/update.sh (uploads the latest commit, rebuilds, restarts; the server keeps its own .env)
 
 ## Scripts
 
 | Command | Description |
 |---|---|
-| `npm run install:all` | Install dependencies for all six packages |
-| `npm run setup` | Create DynamoDB tables and seed demo data |
-| `npm run check` | Connectivity check for AWS services and AI providers |
-| `npm run dev` | Run all services in development mode |
-| `npm run demo:reset` | Reset orders and reload the sample prescriptions |
-| `npm run chat` | Chat with the assistant from the terminal |
-| `npm run test:e2e` | End-to-end test: order → pharmacy cascade → delivery |
-| `npm --prefix medkit/server run reembed` | Rebuild embeddings after changing the embedding provider |
-| `npm --prefix medShop/web run images` | Regenerate medicine pack images |
+| npm run install:all | Install all six packages |
+| npm run setup | Create DynamoDB tables and demo data |
+| npm run check | Check AWS services and Gemini |
+| npm run dev | Run everything in development mode |
+| npm run demo:reset | Reset orders and reload the sample prescriptions |
+| npm run chat | Chat with the assistant in the terminal |
+| npm run test:e2e | End-to-end test: order → pharmacy cascade → rider → PIN → delivered |
+| npm --prefix medkit/server run reembed | Rebuild embeddings after changing the embedding provider |
+| npm --prefix medShop/web run images | Regenerate product images |
+| bash deploy/update.sh | Ship the latest commit to the live server |
 
 ## Project structure
 
-```
-medkit/
-  server/    Express API: agent, RAG, ingestion, orders, auth, Polly
-    src/ai/        provider layer (Ollama, Gemini)
-    src/agent/     system prompt, tools, conversation loop
-    src/services/  ingest, rag, orders, accounts, tts
-    scripts/       setup, check, demo reset, chat CLI, e2e test
-  web/       Next.js patient app (assistant, prescriptions, profile, body map, QR card)
-medShop/
-  server/    pharmacy API, catalogue, stock
-  web/       pharmacy partner portal (sign in, order checklist, stock)
-medBook/
-  server/    delivery API, riders, jobs
-  web/       captain app (mobile)
-samples/     sample prescription images
-```
 
-## Security and safety
-- Passwords are hashed with scrypt; sessions use HMAC-signed tokens. Pharmacy and rider sessions are also recorded on the server, so signing out really ends them; 5 wrong passwords lock an account for 5 minutes
-- Every call between the three apps (order requests, answers, delivery bookings and webhooks) must carry the shared `PARTNER_KEY`; requests without it are rejected
-- Each pharmacy can only read and change its own orders and stock; the shop list given to medKit has no stock or owner details; order decisions and stock changes are logged with who made them
-- Riders get live updates only for their own offers and trips. The delivery PIN is never sent to the rider app, and 5 wrong PINs block the drop-off
-- Patient data endpoints require authentication; prescription files are only served to their owner
-- The S3 bucket is private and encrypted at rest
-- The public medical card exposes only emergency-relevant information, and its link can be revoked at any time
-- The assistant gives no medical advice, cites its sources, and requires explicit confirmation before ordering
+medkit/
+  server/          Express API
+    src/ai/          Gemini client (chat, OCR, embeddings)
+    src/agent/       system prompt, tools, agent loop and guardrails
+    src/services/    ingest (OCR), rag, orders, appointments, family, location, catalog, tts
+    scripts/         setup, check, demo reset, chat CLI, end-to-end test
+  web/             Next.js patient app (chat, prescriptions, body check, doctors, profile, QR card)
+medShop/
+  server/          pharmacy API, 74-product catalogue, stock
+  web/             pharmacy portal (sign in, order checklist, catalogue and stock)
+medBook/
+  server/          delivery API, riders, jobs
+  web/             captain app (mobile)
+deploy/            server update script, PM2 and Caddy config
+docs/              architecture diagrams
+samples/           sample prescription images
+
+
+## Security
+
+- Passwords hashed with scrypt; HMAC-signed session tokens; pharmacy and rider sessions are stored server-side, so signing out really ends them; 5 wrong passwords lock an account for 5 minutes
+- Every call between the three apps carries the shared PARTNER_KEY; requests without it are rejected
+- Each pharmacy can read and change only its own orders and stock
+- Riders get updates only for their own offers and trips; the delivery PIN is never sent to the rider app, and 5 wrong PINs block the drop-off
+- Patient data needs login; prescription photos are served only to their owner from a private S3 bucket
+- The live server uses an IAM role (no stored AWS keys) and HTTPS everywhere
+- The public medical card shows only emergency-relevant information and can be revoked at any time
 
 ## Roadmap
-- Integration with real pharmacy and delivery partner APIs
-- Amazon Bedrock as an additional model provider
-- Hosting in the Mumbai region (`ap-south-1`) for data residency in India
-- Caregiver notifications by SMS
+- Medicine reminders with "taken" tracking and a missed-dose alert to the family
+- Refill prediction: "your Thyronorm runs out in 3 days, shall I reorder?"
+- "Is this the right tablet?" photo check of a medicine strip
+- Real pharmacy and delivery partner integrations
+- Amazon Bedrock as a model provider, and hosting in Mumbai (ap-south-1)
+
+---
+
+<p align="center">Made with ❤️ by <b>Awaish</b> &amp; <b>Gautam</b></p>
