@@ -19,13 +19,27 @@ const LIST_ALL = /\b(all|every|list|which|what)\b.*\b(medicines?|tablets?|pills?
 const MEDICINE_TALK = /\b(medicines?|tablets?|pills?|capsules?|syrup|drops|dawai|dawa|goli|inhaler|injection|cream)\b/i;
 
 // Signs of an emergency: the reply always tells the patient to call 108
-const EMERGENCY = /chest pain|heart attack|can'?t breathe|cannot breathe|breathless|trouble breathing|not breathing|fainted|faint|unconscious|collapsed|i fell|fell down|a fall|bleeding|stroke|seizure|fits|emergency|ambulance|overdose|too many (tablets|pills|medicines)|took (an? |the )?(extra|double|wrong) (dose|tablets?|pills?|medicines?)|zyada (goli|golia|goliyan|dawai|dawa) (kha|le)|seene (me|mein) dard|saans|behosh|gir (gaya|gayi|gai)|सीने में दर्द|सांस|बेहोश|गिर|ज़्यादा (गोली|गोलियां|दवा)/i;
+const EMERGENCY = /chest pain|heart attack|can'?t breathe|cannot breathe|breathless|trouble breathing|not breathing|fainted|faint|unconscious|collapsed|i fell|fell down|a fall|bleeding|stroke|seizure|fits|emergency(?! contact)|ambulance|overdose|too many (tablets|pills|medicines)|took (an? |the )?(extra|double|wrong) (dose|tablets?|pills?|medicines?)|zyada (goli|golia|goliyan|dawai|dawa) (kha|le)|seene (me|mein) dard|saans|behosh|gir (gaya|gayi|gai)|सीने में दर्द|सांस|बेहोश|गिर|ज़्यादा (गोली|गोलियां|दवा)/i;
 // Talk of self-harm: a fixed, caring reply with helplines, never left to the model, and no ordering after it
 const SELF_HARM = /kill (myself|me)|suicide|end (my|this) life|want to die|wanna die|don'?t want to live|no reason to live|hurt myself|harm myself|marna chah|mar jaana chah|mar jaun|jeena nahi|jeene ka mann nahi|aatmahatya|khudkushi|आत्महत्या|मरना चाह|मर जाना|जीना नहीं/i;
 // "I forgot my thyroid tablet": what to do differs per medicine, so a fixed safe answer, never the model's guess
 const MISSED_DOSE = /\b(forgot|forget|missed|miss|skipped|did ?n[o']?t take)\b.*\b(tablets?|dose|medicines?|pills?|goli|dawai|dawa|capsules?|insulin)\b|\b(goli|dawai|dawa|dose)\b.*\b(bhool|bhul|nahi li|nahin li|chhoot|chhut)|(गोली|दवा|दवाई).*(भूल|नहीं ली|छूट)/i;
 // "order it", "book that tablet", "haan wahi": the user means the medicine we just suggested
 const THAT_ONE = /\b(it|that|this|the (tablet|medicine|one|syrup|gel)|same|wahi|wohi|ye|yeh|vo|woh)\b|वही|यही/i;
+// Who "the family" can be: words for relatives, "emergency contact", or the contact's own name
+const FAMILY_WORDS = "son|daughter|beta|bete|beti|bahu|pati|patni|family|husband|wife|grandson|granddaughter|emergency contact|contact|caregiver|ghar|gharwalon|parivar|papa|mummy|bhai|behen";
+const SEND_WORDS = "tell|message|msg|text|inform|update|whatsapp|send(?: a)?(?: message)?(?: to)?";
+const familyTarget = (first) => `(?:${FAMILY_WORDS}${first ? `|${first}` : ""})`;
+const familyAsk = (first) => new RegExp(`\\b(?:${SEND_WORDS})\\b.*\\b${familyTarget(first)}\\b|\\b${familyTarget(first)}\\b\\s+ko\\s+(?:bata ?do|batao|bol ?do|message kar ?do|msg kar ?do|khabar kar ?do)`, "i");
+/** The words to pass on: "tell my son that I took my medicine" -> "I took my medicine"; "" if none given. */
+function familyContent(text, first) {
+  const T = familyTarget(first);
+  let t = text.trim().replace(YES_ONLY, "").trim();
+  t = t.replace(new RegExp(`^(?:please\\s+)?(?:can you\\s+)?(?:${SEND_WORDS})\\s+(?:to\\s+)?(?:my\\s+|the\\s+)?${T}\\b\\s*(?:that|to say|saying|ki|:|,|-)?\\s*`, "i"), "");
+  t = t.replace(new RegExp(`^(?:my\\s+|mere\\s+|meri\\s+)?${T}\\s+ko\\s+(?:bata ?do|batao|bol ?do|message kar ?do|msg kar ?do|khabar kar ?do)\\s*(?:ki|that|:)?\\s*`, "i"), "");
+  t = t.replace(/^(?:message|msg|text|tell|send|say)\b\s*(?:that|:)?\s*/i, "").replace(/\s+(?:ko\s+)?(?:bata ?do|batao|bol ?do)\s*$/i, "").trim();
+  return t.length >= 3 ? t : "";
+}
 // Allergy words in the profile that say nothing about a medicine
 const NOT_A_DRUG = /^(none|nil|no|na|not known|unknown|drugs?|medicines?|tablets?|allerg(y|ies|ic)|food|dust|pollen|and|to|some)$/i;
 const YES_ONLY = /^\s*(yes|yeah|yep|yup|ok|okk|okay|sure|please|ha+n*|hn+|hmm+|ji|theek|thik|chalo|bilkul|zaroor|jaroor|kar ?do|kardo|karo|kro|kr ?do|order (it|karo|kro|kar ?do|kr ?do))\b|^\s*(हाँ|हां|जी|ठीक|कर दो|बिल्कुल)/i;
@@ -132,6 +146,32 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
     return { ...done(reply), cards: turn.cards };
   }
 
+  // family messages: always done here, not left to the AI ("message emergency contact", "tell my son ...",
+  // "Amit ko bata do ...", or "yes" after we offered to message them)
+  {
+    const firstName = son.replace(/[^\p{L}]/gu, "");
+    const asked = familyAsk(firstName).test(text);
+    const offered = s.awaitFamilyText || /message (?:your |to )?(?:family|son|daughter|contact|emergency contact)|shall i message|let (?:your )?(?:family|son) know/i.test(lastBot);
+    if (!s.crisis && (asked || (offered && (YES_ONLY.test(text) || s.awaitFamilyText))) && !NO_ONLY.test(text)) {
+      const content = familyContent(text, firstName) || (s.awaitFamilyText && !YES_ONLY.test(text) ? text.trim() : "");
+      const to = user.emergencyContactName || user.caregiverName;
+      if (!to) { s.awaitFamilyText = false; return done(hi ? "प्रोफ़ाइल में कोई इमरजेंसी कॉन्टैक्ट नहीं है। कृपया प्रोफ़ाइल में जोड़ें।" : "There is no emergency contact in your profile yet. Please add one in Profile, and then I can message them."); }
+      if (!content) {
+        s.awaitFamilyText = true;
+        return done(hi ? `${to.split(" ")[0]} को क्या संदेश भेजूँ?` : `What would you like me to tell ${to.split(" ")[0]}?`);
+      }
+      s.awaitFamilyText = false;
+      const r = await notifyFamily(userId, { kind: "message", force: true, subject: `Message from ${user.name}`, text: `Message from ${user.name} (sent with medKit): ${content.charAt(0).toUpperCase()}${content.slice(1)}` });
+      if (r?.to) {
+        return { ...done(hi
+          ? `मैंने ${r.to.split(" ")[0]} के लिए व्हाट्सऐप पर संदेश लिख दिया है। कृपया भेजें दबाएँ।`
+          : `I have written your message to ${r.to.split(" ")[0]} on WhatsApp: "${content}". Please press Send.`), family: r };
+      }
+      return done(hi ? "अभी संदेश तैयार नहीं हो सका। कृपया प्रोफ़ाइल में इमरजेंसी कॉन्टैक्ट का नंबर देखें।" : "I could not prepare the message. Please check the emergency contact's number in Profile.");
+    }
+    if (s.awaitFamilyText && NO_ONLY.test(text)) { s.awaitFamilyText = false; return done(hi ? "ठीक है, कोई संदेश नहीं भेजा।" : "Okay, I will not send a message."); }
+  }
+
   // order one pack of a catalogue medicine (asked for by name, or suggested by us) after the user agreed
   const orderPack = async (p) => {
     const items = [{ medicineId: `cat_${p.id}`, name: p.brand, strength: p.strength, quantity: 1, offPrescription: true, rx: !!p.rx }];
@@ -236,20 +276,6 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
   // 1) anything that sounds like an emergency gets "call 108", even if the model forgot to say it
   if (EMERGENCY.test(text) && !/108/.test(answer)) {
     answer = `${hi ? "कृपया अभी 108 पर कॉल करें।" : "Please call 108 now."} ${answer}`;
-  }
-  // 2) the user asked us to tell the family something
-  const contactFirst = (user.emergencyContactName || "").split(" ")[0].replace(/[^\p{L}]/gu, "");
-  const FAMILY = new RegExp(`\\b(tell|message|inform|update|let)\\b.*\\b(son|daughter|beta|beti|family|husband|wife|grandson|granddaughter${contactFirst ? `|${contactFirst}` : ""})\\b|(bata do|batao|bol do|khabar)`, "i");
-  if (!turn.family && FAMILY.test(text)) {
-    const o = await latestOrder(userId);
-    const status = o ? ` Latest medicine order: ${o.status.toLowerCase().replace(/_/g, " ")}${o.confirmedShopName ? ` with ${o.confirmedShopName}` : ""}.` : "";
-    const r = await notifyFamily(userId, { kind: "message", force: true, subject: `Message from ${user.name}`, text: `${user.name} asked medKit to tell you: "${text}".${status}` });
-    if (r?.to) {
-      turn.family = r;
-      answer = hi
-        ? `मैंने ${r.to.split(" ")[0]} के लिए व्हाट्सऐप पर संदेश लिख दिया है। कृपया भेजें दबाएँ।`
-        : `I have written your message to ${r.to.split(" ")[0]} on WhatsApp. Please press Send.`;
-    }
   }
   // 3) the user asked to see a doctor, or said yes after we offered an appointment
   const asksDoctor = ASK_APPOINTMENT.test(text) && !(/\?\s*$/.test(text) && !/appointment|book|अपॉइंटमेंट/i.test(text)); // "do I need to see a doctor?" is a question, not a booking
