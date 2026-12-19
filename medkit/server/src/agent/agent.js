@@ -14,7 +14,7 @@ const sessions = new Map(); // sessionId -> { provider, messages }
 const MAX_MESSAGES = 40;
 
 // "what medicines do I take", "list all my tablets", "meri saari dawai"
-const LIST_ALL = /\b(all|every|list|which|what)\b.*\b(medicines?|tablets?|pills?|dawai|dawa|goli)\b|\bsaari dawai\b/i;
+const LIST_ALL = /\b(all|every|list)\b.*\b(medicines?|tablets?|pills?|dawai|dawa|goli)\b|\b(which|what)\b.*\b(medicines?|tablets?|pills?|dawai|dawa|goli)\b(?!.*\b(for|ke liye|ki|ka)\b)|\bsaari dawai\b/i;
 // The message is about a medicine at all (so "nothing found" is worth telling the model)
 const MEDICINE_TALK = /\b(medicines?|tablets?|pills?|capsules?|syrup|drops|dawai|dawa|goli|inhaler|injection|cream)\b/i;
 
@@ -286,6 +286,12 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
   // 1) anything that sounds like an emergency gets "call 108", even if the model forgot to say it
   if (EMERGENCY.test(text) && !/108/.test(answer)) {
     answer = `${hi ? "कृपया अभी 108 पर कॉल करें।" : "Please call 108 now."} ${answer}`;
+  }
+  if (EMERGENCY.test(text) && son && !turn.family) {
+    // never claim a message was sent: ask, and a "yes" writes it (handled by familyOffer next turn)
+    answer = answer.replace(/[^.!?।]*\b(I will|I'll|I am going to|let me)\b[^.!?।]*\b(message|tell|inform|call|contact)\b[^.!?।]*[.!?।]\s*/gi, "").trim();
+    answer += hi ? ` क्या मैं ${son} को संदेश भेजूँ?` : ` Shall I message ${son} to let them know?`;
+    s.familyOffer = { subject: `${user.name} needs help`, text: `${user.name} said: "${text.slice(0, 160)}". medKit told them to call 108. Please call or go to them now.` };
   }
   // 3) the user asked to see a doctor, or said yes after we offered an appointment
   const asksDoctor = ASK_APPOINTMENT.test(text) && !(/\?\s*$/.test(text) && !/appointment|book|अपॉइंटमेंट/i.test(text)); // "do I need to see a doctor?" is a question, not a booking

@@ -121,11 +121,20 @@ export function makeExecutor(userId, lastUserText, turn) {
       case "get_order_status": {
         const o = input.orderId ? await getOrder(input.orderId) : await latestOrder(userId);
         if (!o) return { error: "No order found." };
+        const items = (o.items || []).map((i) => `${i.name} ${i.strength || ""}`.trim()).join(", ");
+        const d = o.delivery || {};
+        const declined = (o.attempts || []).filter((a) => a.outcome !== "ACCEPTED").map((a) => a.shopName);
+        const summary = o.status === "DELIVERED" ? `Delivered. ${items} came from ${o.confirmedShopName}; ${d.riderName || "the rider"} picked it up at ${o.confirmedShopName} and brought it home.`
+          : o.status === "FAILED" ? `Could not be placed: no nearby pharmacy had ${items}.`
+          : ["PICKED_UP", "ON_THE_WAY"].includes(d.status) || o.status === "OUT_FOR_DELIVERY" ? `On the way: ${d.riderName || "the rider"} is bringing ${items} from ${o.confirmedShopName}${d.etaMins ? `, about ${d.etaMins} minutes away` : ""}.`
+          : o.confirmedShopName ? `${o.confirmedShopName} has ${items} ready${d.riderName ? `; ${d.riderName} will pick it up there` : "; a delivery partner is being found"}.`
+          : `Still checking nearby pharmacies for ${items}.`;
         return {
+          summary, // read this to the user
           orderId: o.orderId, status: o.status, items: o.items,
-          confirmedShop: o.confirmedShopName,
-          delivery: o.delivery ? { status: o.delivery.status, rider: o.delivery.riderName, etaMins: o.delivery.etaMins } : null,
-          attempts: (o.attempts || []).map((a) => `${a.shopName}: ${a.outcome}`),
+          pharmacy: o.confirmedShopName || null,
+          rider: d.riderName || null,
+          shopsThatHadNoStock: declined, // these did NOT supply the order
         };
       }
       default:
