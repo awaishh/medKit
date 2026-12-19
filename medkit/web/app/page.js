@@ -44,7 +44,7 @@ const TABS = [
 const STEPS = [
   { n: "01", title: "Upload the prescription", text: "Take a photo. medKit reads the doctor, date and every medicine with its dose and timing." },
   { n: "02", title: "Just ask", text: "“What do I take for sugar?” Answers come only from your prescriptions, with the doctor and date." },
-  { n: "03", title: "Delivered home", text: "The nearest pharmacy gets 60 seconds to confirm. If it can't, the next one is asked. A rider brings it over." },
+  { n: "03", title: "Delivered home", text: "The nearest pharmacy gets 4 minutes to confirm. If it can't, the next one is asked. A rider brings it over." },
 ];
 
 const FEATURES = [

@@ -131,7 +131,7 @@ cp .env.example medkit/server/.env
 | `LLM_PROVIDER`, `OCR_PROVIDER`, `EMBED_PROVIDER` | `ollama` (default) or `gemini` |
 | `OLLAMA_*`, `GEMINI_*` | Model names and keys |
 | `POLLY_VOICE_ID`, `POLLY_ENGINE` | Voice settings (default `Kajal`, `neural`) |
-| `SHOP_TIMEOUT_SECONDS` | How long each pharmacy has to respond |
+| `SHOP_TIMEOUT_SECONDS` | How long each pharmacy has to respond before the next one is asked (default 240 = 4 minutes) |
 | `AUTH_SECRET` | Secret used to sign login tokens (use a long random value) |
 | `PARTNER_KEY` | Shared secret for calls between medKit, medShop and medBook. Put the same long random value in all three `.env` files |
 | `SES_FROM` | Verified Amazon SES sender address for family emails. Leave empty to turn email off (WhatsApp messages still work) |
@@ -169,7 +169,7 @@ Demo accounts:
 5. In the captain app, log in and swipe **Go on duty** (before or after the order). Swipe to accept the offer and follow the route to the pharmacy (**Skip** fast-forwards the ride). Tick the items, swipe to confirm pickup, ride to the customer and enter the delivery PIN shown in the patient app.
 6. The patient app shows and speaks each step until delivery is complete.
 
-Locations follow the browser. The patient app and the captain app use the device's current location (allow location access when asked). If the patient is more than 8 km from the demo pharmacies, the two pharmacies move to real streets about 0.5 km and 1.4 km away (addresses from OpenStreetMap). With location turned off, everything uses the demo area in South Delhi. For shorter demos, set `SHOP_TIMEOUT_SECONDS=15`.
+Locations follow the browser. The patient app and the captain app use the device's current location (allow location access when asked). If the patient is more than 8 km from the demo pharmacies, the two pharmacies move to real streets about 0.5 km and 1.4 km away (addresses from OpenStreetMap). With location turned off, medKit uses the last known location or the home address from the profile. For shorter demos, set `SHOP_TIMEOUT_SECONDS=15`.
 
 ## Scripts
 

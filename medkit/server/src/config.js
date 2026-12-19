@@ -37,7 +37,7 @@ export const config = {
   publicUrl: e.PUBLIC_URL || `http://localhost:${e.PORT || 4000}`, // partners call our webhooks here
   medshopUrl: e.MEDSHOP_URL || "http://localhost:4001",
   medbookUrl: e.MEDBOOK_URL || "http://localhost:4002",
-  shopTimeoutSec: Number(e.SHOP_TIMEOUT_SECONDS || 60),
+  shopTimeoutSec: Number(e.SHOP_TIMEOUT_SECONDS || 240), // 4 minutes per pharmacy before asking the next one
   demoUserId: e.DEMO_USER_ID || "user_kamla",
   ragMinScore: Number(e.RAG_MIN_SCORE || 0.55),
   authSecret: e.AUTH_SECRET || "dev-only-secret",
