@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 280" width="300" height="280">
+  <rect width="300" height="280" fill="#f6f8fa"/>
+  
+  <rect x="40" y="50" width="220" height="190" rx="28" fill="#7bcbff" stroke="#3f8fc4" stroke-width="2"/>
+  <rect x="40" y="50" width="220" height="56" rx="28" fill="#5dade2"/>
+  <rect x="40" y="80" width="220" height="26" fill="#5dade2"/>
+  <text x="150" y="88" text-anchor="middle" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#fff">Carefree</text>
+  <ellipse cx="150" cy="150" rx="70" ry="26" fill="#fff" opacity="0.92"/>
+  <ellipse cx="150" cy="150" rx="46" ry="14" fill="#d5ffff"/>
+  <text x="150" y="200" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" fill="#fff">Panty liners</text>
+  <text x="150" y="224" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#fff">Regular · 20 liners</text>
+</svg>

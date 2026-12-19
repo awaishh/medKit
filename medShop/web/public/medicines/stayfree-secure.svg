@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 280" width="300" height="280">
+  <rect width="300" height="280" fill="#f6f8fa"/>
+  
+  <rect x="40" y="50" width="220" height="190" rx="28" fill="#e03679" stroke="#a4003d" stroke-width="2"/>
+  <rect x="40" y="50" width="220" height="56" rx="28" fill="#c2185b"/>
+  <rect x="40" y="80" width="220" height="26" fill="#c2185b"/>
+  <text x="150" y="88" text-anchor="middle" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#fff">Stayfree Secure</text>
+  <ellipse cx="150" cy="150" rx="70" ry="26" fill="#fff" opacity="0.92"/>
+  <ellipse cx="150" cy="150" rx="46" ry="14" fill="#ff90d3"/>
+  <text x="150" y="200" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" fill="#fff">Sanitary pads</text>
+  <text x="150" y="224" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#fff">XL · 18 pads</text>
+</svg>

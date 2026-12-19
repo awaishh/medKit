@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 280" width="300" height="280">
+  <rect width="300" height="280" fill="#f6f8fa"/>
+  
+  <rect x="135" y="30" width="30" height="22" rx="4" fill="#bbb"/>
+  <rect x="160" y="36" width="22" height="8" rx="3" fill="#999"/>
+  <rect x="105" y="52" width="90" height="190" rx="22" fill="#1e8449"/>
+  <rect x="105" y="110" width="90" height="80" fill="#fff"/>
+  <text x="150" y="146" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#1e8449">Moov</text>
+  <text x="150" y="170" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#333">80 g</text>
+  <text x="150" y="264" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" fill="#333">Pain relief spray</text>
+</svg>

@@ -47,7 +47,17 @@ const YES_ONLY = /^\s*(yes|yeah|yep|yup|ok|okk|okay|sure|please|ha+n*|hn+|hmm+|j
 const ORDER_INTENT = /\b(order|buy|book|send|deliver|get me|need|want|mangwa|mangwao|mangao|chahiye|bhej|bhejo|dila)\b|मंगवा|चाहिए|भेज/i;
 const NO_ONLY = /^\s*(no|nope|nah|don'?t|do not|cancel|nahi|nahin|mat|na)\b|नहीं|मत/i;
 // "15 tablets" -> "a pack of 15 tablets", "100 ml" -> "a 100 ml bottle", "strip" -> "one strip"
-const packOf = (pack = "") => (/bottle|tube|strip|box|sachet/i.test(pack) ? `a ${pack}` : /^\d/.test(pack) ? (/ml\b/i.test(pack) ? `a ${pack} bottle` : /\bg\b|gm\b/i.test(pack) ? `a ${pack} tube` : `a pack of ${pack}`) : `one ${pack || "pack"}`);
+// how to say a pack: "a pack of 15 tablets", "an inhaler with 200 doses", "a 100 ml bottle"
+const packOf = (pack = "", form = "") => (/doses/i.test(pack) || form === "inhaler" ? `an inhaler with ${pack}` : /piece/i.test(pack) ? "one" : packWords(pack));
+// what the product is, in a sentence: medicines "contain" something, other products (pads, bandages) just "are" something
+const aboutProduct = (c) => {
+  if (c.form === "pads" || (c.category === "First aid" && !/antiseptic|ointment|iodine/i.test(c.generic))) {
+    return `${c.label}: ${c.generic.toLowerCase()}, for ${c.use}`; // "Whisper Ultra XL: sanitary pads, for periods"
+  }
+  const what = c.generic.replace(/\s*(inhaler|nasal drops|eye drops|ointment|skin cream|dusting powder|pain relief gel|syrup|spray)$/i, "");
+  return `${c.label} contains ${what} and is usually used for ${c.use}`;
+};
+const packWords = (pack = "") => (/bottle|tube|strip|box|sachet/i.test(pack) ? `a ${pack}` : /^\d/.test(pack) ? (/ml\b/i.test(pack) ? `a ${pack} bottle` : /\bg\b|gm\b/i.test(pack) ? `a ${pack} tube` : `a pack of ${pack}`) : `one ${pack || "pack"}`);
 const plain = (x = "") => x.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 // keep deterministic turns in the model's history too, so the conversation stays coherent
@@ -183,7 +193,7 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
     }
     const reply = hi
       ? `ठीक है, मैं ${p.label} का एक पैक मंगवा रही हूँ। पास की दुकानों से पूछा जा रहा है।${p.rx ? " डिलीवरी पर पर्ची दिखाने के लिए तैयार रखें।" : ""}`
-      : `Okay, I am ordering ${packOf(p.pack)} of ${p.label}. The nearby shops are being checked, and you will hear updates.${p.rx ? " Please keep the doctor's prescription ready to show at delivery." : ""}`;
+      : `Okay, I am ordering ${packOf(p.pack, p.form)} of ${p.label}. The nearby shops are being checked, and you will hear updates.${p.rx ? " Please keep the doctor's prescription ready to show at delivery." : ""}`;
     return { ...done(reply), orderId: res.orderId };
   };
 
@@ -241,15 +251,15 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
           : `Your profile says you are allergic to ${allergy}, and ${cat.label} contains ${cat.generic}, so I will not order it. Please ask your doctor what to take instead.`;
       } else if (cat.rx) {
         // prescription-only: explain, warn, and order only after a clear yes
-        s.pendingOrder = { id: cat.id, brand: cat.brand, strength: cat.strength, label: cat.label, pack: cat.pack, rx: true };
+        s.pendingOrder = { id: cat.id, brand: cat.brand, strength: cat.strength, label: cat.label, pack: cat.pack, form: cat.form, rx: true };
         reply = hi
           ? `${cat.label} में ${cat.generic} है, यह ${cat.use} के लिए होती है। यह डॉक्टर की पर्ची वाली दवा है, इसे डॉक्टर के कहने पर ही लें, और दुकान डिलीवरी पर पर्ची देख सकती है। क्या मैं ${cat.label} (${cat.pack}, ₹${cat.price}) मंगवा दूँ?`
-          : `${cat.label} contains ${cat.generic} and is used for ${cat.use}. It is a prescription medicine: take it only if your doctor told you to, and the pharmacy may ask to see the prescription at delivery. Shall I order ${packOf(cat.pack)} of ${cat.label} for ₹${cat.price}?`;
+          : `${aboutProduct(cat)}. It is a prescription medicine: use it only if your doctor told you to, and the pharmacy may ask to see the prescription at delivery. Shall I order ${packOf(cat.pack, cat.form)} of ${cat.label} for ₹${cat.price}?`;
       } else {
-        s.pendingOrder = { id: cat.id, brand: cat.brand, strength: cat.strength, label: cat.label, pack: cat.pack };
+        s.pendingOrder = { id: cat.id, brand: cat.brand, strength: cat.strength, label: cat.label, pack: cat.pack, form: cat.form };
         reply = hi
           ? `${cat.label} में ${cat.generic} है, यह आमतौर पर ${cat.use} के लिए ली जाती है। क्या मैं ${cat.label} (${cat.pack}, ₹${cat.price}) मंगवा दूँ?`
-          : `${cat.label} contains ${cat.generic} and is usually taken for ${cat.use}. Shall I order ${packOf(cat.pack)} of ${cat.label} for ₹${cat.price}?`;
+          : `${aboutProduct(cat)}. Shall I order ${packOf(cat.pack, cat.form)} of ${cat.label} for ₹${cat.price}?`;
       }
       remember(s, text, reply);
       return {

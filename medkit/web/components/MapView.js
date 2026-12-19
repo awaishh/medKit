@@ -12,6 +12,7 @@ export default function MapView({ pickup, drop, rider, route, height = "100%", p
   const el = useRef(null);
   const map = useRef(null);
   const layers = useRef({});
+  const bounds = useRef(null); // the trip's area, re-fitted whenever the map's box changes size
 
   useEffect(() => {
     map.current = L.map(el.current, { zoomControl: true, attributionControl: true }).setView([22.6, 79.0], 5); // all of India until the markers arrive
@@ -19,7 +20,13 @@ export default function MapView({ pickup, drop, rider, route, height = "100%", p
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(map.current);
-    const ro = new ResizeObserver(() => map.current?.invalidateSize());
+    // the box often starts at 0 px and grows: re-fit the trip instead of letting Leaflet shift the view
+    const ro = new ResizeObserver(() => {
+      const m = map.current;
+      if (!m) return;
+      m.invalidateSize({ pan: false });
+      if (bounds.current && el.current.clientWidth > 0) m.fitBounds(bounds.current, { animate: false });
+    });
     ro.observe(el.current);
     return () => { ro.disconnect(); map.current.remove(); map.current = null; };
   }, []);
@@ -36,7 +43,8 @@ export default function MapView({ pickup, drop, rider, route, height = "100%", p
       layers.current.route = route?.length > 1
         ? L.polyline(route, { color: "#ff5c39", weight: 4, opacity: 0.85 }).addTo(m)
         : L.polyline([[pickup.lat, pickup.lng], [drop.lat, drop.lng]], { color: "#111", weight: 4, dashArray: "8 8", opacity: 0.75 }).addTo(m);
-      m.fitBounds(L.latLngBounds([[pickup.lat, pickup.lng], [drop.lat, drop.lng]]).pad(0.6), { animate: true });
+      bounds.current = L.latLngBounds([[pickup.lat, pickup.lng], [drop.lat, drop.lng]]).pad(0.6);
+      if (el.current.clientWidth > 0) m.fitBounds(bounds.current, { animate: false });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tripKey]);
@@ -50,5 +58,6 @@ export default function MapView({ pickup, drop, rider, route, height = "100%", p
     else layers.current.rider.setLatLng([rider.lat, rider.lng]);
   }, [rider?.lat, rider?.lng]);
 
-  return <div ref={el} style={{ height, width: "100%" }} />;
+  // isolation keeps Leaflet's layers (z-index up to 1000) inside the map, under the page's floating reply box
+  return <div ref={el} style={{ height, width: "100%", position: "relative", zIndex: 0, isolation: "isolate" }} />;
 }

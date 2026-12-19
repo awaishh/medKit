@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 280" width="300" height="280">
+  <rect width="300" height="280" fill="#f6f8fa"/>
+  
+  <rect x="110" y="40" width="80" height="150" rx="20" fill="#117a65"/>
+  <rect x="100" y="170" width="120" height="60" rx="14" fill="#00523d"/>
+  <rect x="210" y="186" width="40" height="30" rx="6" fill="#003e29"/>
+  <text x="150" y="110" text-anchor="middle" font-family="Arial, sans-serif" font-size="16" font-weight="700" fill="#fff" transform="rotate(-90 150 110)">Levolin</text>
+  <text x="150" y="258" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" fill="#333">50 mcg · 200 doses</text>
+</svg>

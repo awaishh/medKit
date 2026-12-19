@@ -357,7 +357,7 @@ function Chat() {
           <div ref={bottomRef} />
         </div>
       </div>
-      <div className="sticky bottom-0 bg-gradient-to-t from-background via-background to-transparent px-6 pb-5 pt-6">
+      <div className="sticky bottom-0 z-20 bg-gradient-to-t from-background via-background to-transparent px-6 pb-5 pt-6">
         <div className="mx-auto max-w-3xl">
           {error && <p className="mb-2 text-sm text-destructive">{error}</p>}
           {composer}

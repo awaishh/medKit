@@ -379,7 +379,21 @@ app.use((err, _q, res, _n) => {
   res.status(500).json({ error: "Something went wrong" });
 });
 
+// Products added to the catalogue later get starting stock in every pharmacy (existing counts are never changed)
+async function stockNewProducts() {
+  for (const shop of await scan(T.shops)) {
+    const missing = CATALOG.filter((c) => shop.inventory?.[c.id] === undefined);
+    if (!missing.length) continue;
+    await withShop(shop.shopId, (x) => {
+      x.inventory = x.inventory || {};
+      for (const c of missing) if (x.inventory[c.id] === undefined) x.inventory[c.id] = 10 + ((c.price * 7) % 31);
+    });
+    console.log(`📦 ${shop.name}: stocked ${missing.length} new products`);
+  }
+}
+
 server.listen(config.port, () => {
   console.log(`🏪 medShop server on http://localhost:${config.port}`);
+  stockNewProducts().catch((e) => console.warn("could not stock new products:", e.message));
   if (!process.env.PARTNER_KEY) console.warn("⚠️  PARTNER_KEY is not set: using a development key. Set the same PARTNER_KEY in medKit, medShop and medBook .env files.");
 });

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 280" width="300" height="280">
+  <rect width="300" height="280" fill="#f6f8fa"/>
+  
+  <rect x="30" y="40" width="240" height="200" rx="14" fill="#ffffff" stroke="#d9dde3" stroke-width="2"/>
+  <rect x="30" y="40" width="240" height="62" rx="14" fill="#a93226"/>
+  <rect x="30" y="84" width="240" height="18" fill="#a93226"/>
+  <text x="150" y="80" text-anchor="middle" font-family="Arial, sans-serif" font-size="26" font-weight="700" fill="#fff">Meftal Spas</text>
+  <text x="48" y="134" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#810a00">250/10 mg</text>
+  <text x="48" y="162" font-family="Arial, sans-serif" font-size="12" fill="#555">Mefenamic acid + Dicy…</text>
+  <circle cx="210" cy="160" r="13" fill="#fff" stroke="#a93226" stroke-width="3"/><line x1="200" y1="160" x2="220" y2="160" stroke="#a93226" stroke-width="2"/>
+  <rect x="30" y="196" width="240" height="44" rx="0" fill="#ffc8bc"/>
+  <text x="48" y="224" font-family="Arial, sans-serif" font-size="14" fill="#333">10 tablets</text>
+  
+</svg>

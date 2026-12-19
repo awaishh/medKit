@@ -31,8 +31,62 @@ export const CATALOG = [
   { id: "otrivin-drops", brand: "Otrivin", strength: "0.1%", generic: "Xylometazoline nasal drops", form: "drops", category: "Cough & cold", pack: "10 ml", price: 99, color: "#3498db" },
   { id: "refresh-tears", brand: "Refresh Tears", strength: "0.5%", generic: "Carboxymethylcellulose eye drops", form: "drops", category: "Eye care", pack: "10 ml", price: 145, color: "#1f618d" },
   { id: "volini-gel", brand: "Volini", strength: "30 g", generic: "Diclofenac pain relief gel", form: "gel", category: "Fever & pain", pack: "30 g tube", price: 145, color: "#c0392b" },
-  { id: "asthalin-inhaler", brand: "Asthalin", strength: "100 mcg", generic: "Salbutamol inhaler", form: "inhaler", category: "Breathing", pack: "200 doses", price: 160, color: "#2e86c1" },
+  { id: "asthalin-inhaler", brand: "Asthalin", strength: "100 mcg", generic: "Salbutamol inhaler", form: "inhaler", category: "Breathing", pack: "200 doses", price: 160, color: "#2e86c1", keywords: ["inhaler", "asthma", "pump", "saans"] },
   { id: "ors-electral", brand: "Electral", strength: "21.8 g", generic: "Oral rehydration salts", form: "sachet", category: "Hydration", pack: "1 sachet", price: 22, color: "#f1c40f" },
+
+  // ---- more everyday medicines ----
+  // fever, pain and periods
+  { id: "paracetamol-500", brand: "Paracetamol", strength: "500 mg", generic: "Paracetamol", form: "tablet", category: "Fever & pain", pack: "10 tablets", price: 15, color: "#2e86c1", keywords: ["fever", "bukhar", "headache"] },
+  { id: "calpol-650", brand: "Calpol", strength: "650 mg", generic: "Paracetamol", form: "tablet", category: "Fever & pain", pack: "15 tablets", price: 32, color: "#c0392b" },
+  { id: "combiflam", brand: "Combiflam", strength: "400/325 mg", generic: "Ibuprofen + Paracetamol", form: "tablet", category: "Fever & pain", pack: "20 tablets", price: 45, color: "#e74c3c", keywords: ["ibuprofen", "body pain", "toothache"] },
+  { id: "saridon", brand: "Saridon", strength: "Triple action", generic: "Paracetamol + Propyphenazone + Caffeine", form: "tablet", category: "Fever & pain", pack: "10 tablets", price: 42, color: "#d35400", keywords: ["headache", "sar dard"] },
+  { id: "disprin", brand: "Disprin", strength: "350 mg", generic: "Aspirin (dissolving)", form: "tablet", category: "Fever & pain", pack: "10 tablets", price: 12, color: "#2874a6" },
+  { id: "meftal-spas", brand: "Meftal Spas", strength: "250/10 mg", generic: "Mefenamic acid + Dicyclomine", form: "tablet", category: "Women's care", pack: "10 tablets", price: 48, color: "#a93226", keywords: ["period pain", "cramps", "periods", "menstrual"] },
+  { id: "moov-spray", brand: "Moov", strength: "80 g", generic: "Pain relief spray", form: "spray", category: "Fever & pain", pack: "80 g spray", price: 210, color: "#1e8449", keywords: ["back pain", "spray", "muscle pain"] },
+  // women's care
+  { id: "whisper-xl", brand: "Whisper Ultra", strength: "XL", generic: "Sanitary pads", form: "pads", category: "Women's care", pack: "15 pads", price: 199, color: "#8e44ad", keywords: ["pads", "pad", "sanitary", "napkin", "periods", "period", "whisper"] },
+  { id: "stayfree-secure", brand: "Stayfree Secure", strength: "XL", generic: "Sanitary pads", form: "pads", category: "Women's care", pack: "18 pads", price: 165, color: "#c2185b", keywords: ["pads", "pad", "sanitary", "napkin", "stayfree"] },
+  { id: "sofy-antibacteria", brand: "Sofy Antibacteria", strength: "XL", generic: "Sanitary pads (overnight)", form: "pads", category: "Women's care", pack: "14 pads", price: 220, color: "#d81b60", keywords: ["pads", "night pads", "overnight", "sofy"] },
+  { id: "carefree-liners", brand: "Carefree", strength: "Regular", generic: "Panty liners", form: "pads", category: "Women's care", pack: "20 liners", price: 95, color: "#5dade2", keywords: ["liners", "panty liner"] },
+  { id: "vwash-plus", brand: "VWash Plus", strength: "100 ml", generic: "Intimate hygiene wash", form: "syrup", category: "Women's care", pack: "100 ml bottle", price: 210, color: "#7d3c98", keywords: ["intimate wash", "hygiene"] },
+  // cough, cold and throat
+  { id: "vicks-vaporub", brand: "Vicks VapoRub", strength: "25 ml", generic: "Menthol + Camphor rub", form: "gel", category: "Cough & cold", pack: "25 ml jar", price: 160, color: "#1a5276", keywords: ["vicks", "blocked nose", "cold rub"] },
+  { id: "strepsils", brand: "Strepsils", strength: "Honey lemon", generic: "Throat lozenges", form: "tablet", category: "Cough & cold", pack: "8 lozenges", price: 40, color: "#f39c12", keywords: ["sore throat", "throat", "gala kharab", "lozenges"] },
+  { id: "sinarest", brand: "Sinarest", strength: "Tablet", generic: "Paracetamol + Phenylephrine + Chlorpheniramine", form: "tablet", category: "Cough & cold", pack: "10 tablets", price: 60, color: "#2471a3", keywords: ["cold", "sardi", "zukam", "runny nose"] },
+  { id: "honitus-syrup", brand: "Honitus", strength: "100 ml", generic: "Ayurvedic cough syrup", form: "syrup", category: "Cough & cold", pack: "100 ml bottle", price: 110, color: "#b9770e", keywords: ["cough", "khansi", "dry cough"] },
+  // breathing (inhalers)
+  { id: "levolin-inhaler", brand: "Levolin", strength: "50 mcg", generic: "Levosalbutamol inhaler", form: "inhaler", category: "Breathing", pack: "200 doses", price: 175, color: "#117a65", keywords: ["inhaler", "asthma", "pump", "saans"] },
+  { id: "budecort-inhaler", brand: "Budecort", strength: "200 mcg", generic: "Budesonide inhaler", form: "inhaler", category: "Breathing", pack: "200 doses", price: 390, color: "#884ea0", keywords: ["inhaler", "asthma", "steroid inhaler"] },
+  { id: "seroflo-inhaler", brand: "Seroflo", strength: "250 mcg", generic: "Salmeterol + Fluticasone inhaler", form: "inhaler", category: "Breathing", pack: "120 doses", price: 540, color: "#6c3483", keywords: ["inhaler", "asthma", "copd"] },
+  { id: "foracort-inhaler", brand: "Foracort", strength: "200 mcg", generic: "Formoterol + Budesonide inhaler", form: "inhaler", category: "Breathing", pack: "120 doses", price: 480, color: "#1f618d", keywords: ["inhaler", "asthma"] },
+  // antibiotics
+  { id: "azithromycin-250", brand: "Azithromycin", strength: "250 mg", generic: "Azithromycin", form: "tablet", category: "Antibiotic", pack: "6 tablets", price: 72, color: "#16a085" },
+  { id: "azee-500", brand: "Azee", strength: "500 mg", generic: "Azithromycin", form: "tablet", category: "Antibiotic", pack: "3 tablets", price: 70, color: "#138d75" },
+  { id: "mox-500", brand: "Mox", strength: "500 mg", generic: "Amoxicillin", form: "capsule", category: "Antibiotic", pack: "10 capsules", price: 85, color: "#d4ac0d" },
+  { id: "cifran-500", brand: "Cifran", strength: "500 mg", generic: "Ciprofloxacin", form: "tablet", category: "Antibiotic", pack: "10 tablets", price: 95, color: "#2e86c1" },
+  { id: "flagyl-400", brand: "Flagyl", strength: "400 mg", generic: "Metronidazole", form: "tablet", category: "Antibiotic", pack: "15 tablets", price: 25, color: "#cb4335" },
+  { id: "doxy-100", brand: "Doxy-1", strength: "100 mg", generic: "Doxycycline", form: "capsule", category: "Antibiotic", pack: "10 capsules", price: 110, color: "#7d6608" },
+  // stomach and digestion
+  { id: "eno-sachet", brand: "Eno", strength: "5 g", generic: "Fruit salt antacid", form: "sachet", category: "Acidity", pack: "6 sachets", price: 54, color: "#2980b9", keywords: ["gas", "acidity", "eno"] },
+  { id: "gelusil", brand: "Gelusil MPS", strength: "Tablet", generic: "Antacid chewable", form: "tablet", category: "Acidity", pack: "15 tablets", price: 30, color: "#17a589", keywords: ["acidity", "heartburn", "jalan"] },
+  { id: "imodium", brand: "Imodium", strength: "2 mg", generic: "Loperamide", form: "capsule", category: "Stomach", pack: "6 capsules", price: 45, color: "#1abc9c", keywords: ["loose motions", "loose motion", "dast", "diarrhoea", "diarrhea"] },
+  { id: "cyclopam", brand: "Cyclopam", strength: "Tablet", generic: "Dicyclomine + Paracetamol", form: "tablet", category: "Stomach", pack: "10 tablets", price: 50, color: "#8e44ad", keywords: ["stomach pain", "pet dard", "cramps"] },
+  { id: "pudin-hara", brand: "Pudin Hara", strength: "10 capsules", generic: "Mint oil (Ayurvedic)", form: "capsule", category: "Stomach", pack: "10 capsules", price: 30, color: "#27ae60", keywords: ["indigestion", "gas", "pet dard"] },
+  { id: "dulcolax", brand: "Dulcolax", strength: "5 mg", generic: "Bisacodyl", form: "tablet", category: "Stomach", pack: "10 tablets", price: 40, color: "#e67e22", keywords: ["constipation", "kabz"] },
+  { id: "domstal-10", brand: "Domstal", strength: "10 mg", generic: "Domperidone", form: "tablet", category: "Stomach", pack: "10 tablets", price: 35, color: "#3498db", keywords: ["vomiting", "ulti", "nausea"] },
+  // vitamins
+  { id: "uprise-d3", brand: "Uprise D3", strength: "60K", generic: "Vitamin D3 (Cholecalciferol)", form: "capsule", category: "Supplements", pack: "4 capsules", price: 120, color: "#f4d03f", keywords: ["vitamin d", "vitamin d3"] },
+  { id: "zincovit", brand: "Zincovit", strength: "Tablet", generic: "Multivitamin + Zinc", form: "tablet", category: "Supplements", pack: "15 tablets", price: 105, color: "#229954", keywords: ["multivitamin", "zinc", "weakness"] },
+  { id: "revital-h", brand: "Revital H", strength: "Capsule", generic: "Multivitamin + Ginseng", form: "capsule", category: "Supplements", pack: "30 capsules", price: 330, color: "#c0392b", keywords: ["multivitamin", "energy", "weakness"] },
+  // first aid and skin
+  { id: "band-aid", brand: "Band-Aid", strength: "Assorted", generic: "Adhesive bandages", form: "pads", category: "First aid", pack: "20 strips", price: 60, color: "#e59866", keywords: ["bandage", "band aid", "plaster", "cut", "chot"] },
+  { id: "dettol-liquid", brand: "Dettol", strength: "125 ml", generic: "Antiseptic liquid", form: "syrup", category: "First aid", pack: "125 ml bottle", price: 90, color: "#1e8449", keywords: ["antiseptic", "dettol", "wound"] },
+  { id: "betadine-ointment", brand: "Betadine", strength: "20 g", generic: "Povidone-iodine ointment", form: "gel", category: "First aid", pack: "20 g tube", price: 125, color: "#784212", keywords: ["wound", "cut", "burn", "antiseptic cream"] },
+  { id: "soframycin", brand: "Soframycin", strength: "30 g", generic: "Framycetin skin cream", form: "gel", category: "Skin", pack: "30 g tube", price: 80, color: "#2471a3", keywords: ["skin infection", "wound cream", "cut"] },
+  { id: "boroline", brand: "Boroline", strength: "20 g", generic: "Antiseptic cream", form: "gel", category: "Skin", pack: "20 g tube", price: 45, color: "#196f3d", keywords: ["dry skin", "cracked heels", "lips"] },
+  { id: "candid-powder", brand: "Candid", strength: "100 g", generic: "Clotrimazole dusting powder", form: "sachet", category: "Skin", pack: "100 g", price: 150, color: "#5b2c6f", keywords: ["fungal", "itching", "rash", "khujli"] },
+  { id: "cotton-roll", brand: "Absorbent Cotton", strength: "100 g", generic: "Cotton wool roll", form: "pads", category: "First aid", pack: "100 g roll", price: 55, color: "#85929e", keywords: ["cotton", "rui"] },
+  { id: "thermometer", brand: "Digital Thermometer", strength: "Fast read", generic: "Fever thermometer", form: "pads", category: "First aid", pack: "1 piece", price: 199, color: "#34495e", keywords: ["thermometer", "temperature check"] },
 ];
 
 const norm = (s = "") => s.toLowerCase().replace(/[^a-z0-9]/g, "");

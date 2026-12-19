@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 280" width="300" height="280">
+  <rect width="300" height="280" fill="#f6f8fa"/>
+  
+  <path d="M70 50 L230 50 L230 250 L70 250 Z" fill="#2980b9" stroke="#015891" stroke-width="2"/>
+  <path d="M70 50 L80 40 L90 50 L100 40 L110 50 L120 40 L130 50 L140 40 L150 50 L160 40 L170 50 L180 40 L190 50 L200 40 L210 50 L220 40 L230 50" fill="none" stroke="#015891" stroke-width="2"/>
+  <circle cx="150" cy="120" r="34" fill="#fff"/>
+  <text x="150" y="128" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#2980b9">Fruit</text>
+  <text x="150" y="190" text-anchor="middle" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#333">Eno</text>
+  <text x="150" y="218" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" fill="#333">5 g</text>
+</svg>

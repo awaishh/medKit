@@ -6,7 +6,9 @@ export const CHIPS = [
   { key: "Diabetes & Heart", label: "Diabetes & Heart", cats: ["Diabetes", "Blood pressure", "Cholesterol", "Heart"] },
   { key: "Allergy & Cold", label: "Allergy & Cold", cats: ["Allergy", "Cough & cold", "Breathing"] },
   { key: "Vitamins", label: "Vitamins", cats: ["Supplements"] },
-  { key: "Stomach", label: "Stomach & Hydration", cats: ["Acidity", "Hydration"] },
+  { key: "Stomach", label: "Stomach & Hydration", cats: ["Acidity", "Hydration", "Stomach"] },
+  { key: "Women", label: "Women's Care", cats: ["Women's care"] },
+  { key: "FirstAid", label: "First Aid & Skin", cats: ["First aid", "Skin"] },
   { key: "Other", label: "Thyroid & Eye", cats: ["Thyroid", "Eye care"] },
 ];
 export const chipOf = (category) => CHIPS.find((c) => c.cats?.includes(category))?.key || "Other";

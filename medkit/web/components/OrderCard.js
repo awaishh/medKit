@@ -46,8 +46,8 @@ export default function OrderCard({ order, now }) {
 
       {order.items?.length > 0 && (
         <div className="border-t border-white/[0.06]">
-          {order.items.map((it) => (
-            <div key={it.medicineId} className="flex items-center gap-3 px-4 py-2.5">
+          {order.items.map((it, i) => (
+            <div key={it.medicineId || `${it.name}-${i}`} className="flex items-center gap-3 px-4 py-2.5">
               {it.imageUrl ? <img src={it.imageUrl} alt="" className="size-10 rounded-md bg-white/90 object-contain" /> : <span className="flex size-10 items-center justify-center rounded-md bg-white/5"><Pill className="size-4 text-white/40" /></span>}
               <div className="flex-1 text-sm text-white/90">{it.name} {it.strength ?? ""} <span className="text-white/40">× {it.quantity}</span></div>
               {it.price != null && <div className="font-mono text-sm text-white">₹{it.price * it.quantity}</div>}
