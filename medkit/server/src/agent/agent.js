@@ -1,11 +1,11 @@
 import { config, table } from "../config.js";
-import { getItem } from "../db/repo.js";
+import { getItem, queryByUser } from "../db/repo.js";
 import { runTurn } from "../ai/index.js";
 import { findMedicine, listCurrentMedicines } from "../services/rag.js";
 import { systemPrompt, factsBlock } from "./prompt.js";
 import { tools, makeExecutor, ASK_APPOINTMENT } from "./tools.js";
 import { notifyFamily } from "../services/family.js";
-import { latestOrder, createOrder } from "../services/orders.js";
+import { latestOrder, createOrder, resolveItems } from "../services/orders.js";
 import { findInCatalog } from "../services/catalog.js";
 import { bookAppointment } from "../services/appointments.js";
 import { OTC_NAMES } from "../services/otc.js";
@@ -28,7 +28,7 @@ const MISSED_DOSE = /\b(forgot|forget|missed|miss|skipped|did ?n[o']?t take)\b.*
 const THAT_ONE = /\b(it|that|this|the (tablet|medicine|one|syrup|gel)|same|wahi|wohi|ye|yeh|vo|woh)\b|वही|यही/i;
 // Allergy words in the profile that say nothing about a medicine
 const NOT_A_DRUG = /^(none|nil|no|na|not known|unknown|drugs?|medicines?|tablets?|allerg(y|ies|ic)|food|dust|pollen|and|to|some)$/i;
-const YES_ONLY = /^\s*(yes|yeah|yep|ok|okay|sure|please|haan|han|ha|ji|haan ji|ha ji|हाँ|हां|जी)\b/i;
+const YES_ONLY = /^\s*(yes|yeah|yep|yup|ok|okk|okay|sure|please|ha+n*|hn+|hmm+|ji|theek|thik|chalo|bilkul|zaroor|jaroor|kar ?do|kardo|karo|kro|kr ?do|order (it|karo|kro|kar ?do|kr ?do))\b|^\s*(हाँ|हां|जी|ठीक|कर दो|बिल्कुल)/i;
 // "order me dolo 650", "paracetamol chahiye", "send crocin"
 const ORDER_INTENT = /\b(order|buy|book|send|deliver|get me|need|want|mangwa|mangwao|mangao|chahiye|bhej|bhejo|dila)\b|मंगवा|चाहिए|भेज/i;
 const NO_ONLY = /^\s*(no|nope|nah|don'?t|do not|cancel|nahi|nahin|mat|na)\b|नहीं|मत/i;
@@ -153,6 +153,27 @@ export async function chat({ sessionId, userId, text, lang = "en-IN" }) {
     s.pendingOrder = null;
     if (YES_ONLY.test(text) || /\b(order it|go ahead|confirm)\b/i.test(text)) return orderPack(p);
     if (NO_ONLY.test(text)) return done(hi ? "ठीक है, मैं इसे नहीं मंगवाऊँगी।" : "Okay, I will not order it.");
+  }
+
+  // 1b) "yes" to our own "Shall I order one strip of <prescribed medicine>?": order it now
+  if (YES_ONLY.test(text) && /shall i order|मंगवा/i.test(lastBot) && !s.crisis) {
+    const said = plain(lastBot);
+    const med = (await queryByUser(table("medicines"), userId))
+      .sort((a, b) => (b.prescriptionDate || "").localeCompare(a.prescriptionDate || ""))
+      .find((m) => m.name && said.includes(plain(m.name)));
+    if (med) {
+      s.suggested = null;
+      try {
+        const items = await resolveItems(userId, [{ medicineId: med.medicineId, quantity: 1 }]);
+        const res = await createOrder(userId, items);
+        const reply = hi
+          ? `ठीक है, मैं ${med.name} ${med.strength || ""} की एक स्ट्रिप मंगवा रही हूँ। पास की दुकानों से पूछा जा रहा है।`
+          : `Okay, I am ordering one strip of ${med.name} ${med.strength || ""}. The nearby shops are being checked, and you will hear updates.`;
+        return { ...done(reply.replace(/\s+\./g, ".")), orderId: res.orderId };
+      } catch (e) {
+        return done(hi ? "मुझे दवा भेजने के लिए आपकी लोकेशन चाहिए। कृपया ब्राउज़र में लोकेशन चालू करें, या प्रोफ़ाइल में घर का पता डालें।" : e.message);
+      }
+    }
   }
 
   // 2) the user wants a medicine that is NOT in their prescriptions: explain what it is for and ask

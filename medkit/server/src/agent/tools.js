@@ -63,7 +63,7 @@ export const tools = [
 
 // The user asked to see a doctor ("book an appointment", "doctor se milna hai").
 export const ASK_APPOINTMENT = /\b(appointment|appoinment|apointment)\b|\b(book|see|meet|visit|show)\b.{0,20}\bdoctor\b|\bdoctor\b.{0,15}\b(se milna|ko dikhana|dikhana|appointment)\b|अपॉइंटमेंट|डॉक्टर (से मिलना|को दिखाना)/i;
-const YES = /\b(yes|yeah|yep|yup|ok|okay|sure|confirm|go ahead|please do|order it|do it|haan|han|ha|ji|theek|thik|kar do|karo|bhej do)\b|हाँ|हां|जी|ठीक|कर दो/i;
+const YES = /\b(yes|yeah|yep|yup|ok|okk|okay|sure|confirm|go ahead|please do|order it|do it|ha+n*|hn+|hmm+|ji|theek|thik|chalo|bilkul|zaroor|jaroor|kar ?do|kardo|karo|kro|kr ?do|bhej ?do|mangwa ?do)\b|हाँ|हां|जी|ठीक|कर दो|बिल्कुल|मंगवा दो/i;
 
 /**
  * Builds the tool executor for one chat turn.
