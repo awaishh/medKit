@@ -99,7 +99,7 @@ How a prescription is read once (OCR), and how every question is answered from i
 
 ## The AI agent
 
-medKit is a *tool-calling agent with RAG, built directly on **Google Gemini's* native function calling (no LangChain), so every step can be guarded in code.
+medKit is a *tool-calling agent with RAG*, built directly on **Google Gemini's** native function calling (no LangChain), so every step can be guarded in code.
 
 - *Tools:* find_medicine, list_current_medicines, place_order, get_order_status, message_family, book_appointment
 - *Loop:* the model calls a tool, the code runs it, the result goes back, up to 6 steps per turn
@@ -115,7 +115,7 @@ medKit is a *tool-calling agent with RAG, built directly on **Google Gemini's* n
 - *Prescriptions*: upload a photo, review what was read; answers always cite the doctor and date
 - *Order any medicine*:
   - from your prescriptions
-  - or by name ("order paracetamol", "mujhe pads chahiye", "order an inhaler"): medKit explains what it is for and asks before ordering
+  - or by name ("order paracetamol", "order an inhaler"): medKit explains what it is for and asks before ordering
   - prescription-only medicines (antibiotics, inhalers…) are explained with a reminder to keep the prescription ready
 - *74 products* at the partner pharmacies: everyday medicines, antibiotics, inhalers, cough and cold, stomach, vitamins, *women's care (sanitary pads, liners, period pain)*, first aid and skin care
 - *Order tracking*: prices, product images, a live map with the rider moving, a delivery PIN, spoken updates, and notifications on every page
@@ -127,7 +127,7 @@ medKit is a *tool-calling agent with RAG, built directly on **Google Gemini's* n
 
 ### medShop: pharmacy portal
 - Two independent pharmacies (City Care Pharmacy, Apollo Medicos); each owner sees only their own orders and stock
-- *Order checklist: medKit orders arrive live with a sound and a 4-minute countdown; each item shows the pharmacy's stock; tick **available* to accept, or *Not available* to pass it on
+- *Order checklist:* medKit orders arrive live with a sound and a 4-minute countdown; each item shows the pharmacy's stock; tick *available* to accept, or *Not available* to pass it on
 - *Medicine catalogue and stock*: 74 products with stock status, search and category filters (incl. Women's Care, First Aid & Skin); accepted orders reduce stock automatically
 - Owner accounts only (no public sign-up); sessions end on sign-out; 5 wrong passwords lock an account for 5 minutes
 
@@ -164,8 +164,8 @@ medKit is a *tool-calling agent with RAG, built directly on **Google Gemini's* n
 ### Prerequisites
 - Node.js 20 or later
 - An AWS account with DynamoDB, S3 and Polly, and an AWS CLI profile named medkit (aws configure --profile medkit)
-- A *Google Gemini API key* (free from [Google AI Studio](https://aistudio.google.com))
-- Chrome or Edge, for voice input
+- A *Google Gemini API key* 
+
 
 ### Install
 bash
@@ -213,13 +213,13 @@ npm run dev          # start all three apps (6 processes)
 ## Demo walkthrough
 
 1. Open medKit, medShop (two tabs: City Care and Apollo) and medBook side by side, and log in with the demo accounts.
-2. In medKit, say or type *"I need my thyroid medicine". It cites the latest prescription and asks to order; say *"yes"**.
+2. In medKit, say or type *"I need my thyroid medicine"*. It cites the latest prescription and asks to order; say *"yes"*.
 3. City Care (nearest) gets the order with a 4-minute countdown. Its Thyronorm 50 is out of stock, so press *Not available*.
 4. Apollo Medicos gets it next. Tick *available*.
 5. In medBook, go on duty and swipe to accept. Follow the route to the pharmacy (*Skip* fast-forwards), tick the items, confirm pickup, ride to the patient and enter the *PIN* shown in medKit.
 6. medKit shows and speaks every step, with the rider moving on the map, until *delivered*.
 
-More to try: "I have a headache", "mujhe pads chahiye", "message my son that I took my medicine", "book an appointment with my doctor", "I forgot my tablet this morning".
+More to try: "I have a headache", "message my son that I took my medicine", "book an appointment with my doctor", "I forgot my tablet this morning".
 
 ## Deployment
 
