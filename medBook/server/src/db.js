@@ -13,7 +13,9 @@ export const config = {
   partnerKey: process.env.PARTNER_KEY || "dev-partner-key",
 };
 
-export const T = { riders: "medbook_riders", jobs: "medbook_jobs" };
+// TABLE_PREFIX lets the online site use its own tables (e.g. "prod_" -> prod_medbook_riders); empty locally
+const P = process.env.TABLE_PREFIX || "";
+export const T = { riders: `${P}medbook_riders`, jobs: `${P}medbook_jobs` };
 
 export const ddbRaw = new DynamoDBClient({ region: config.region });
 export const ddb = DynamoDBDocumentClient.from(ddbRaw, { marshallOptions: { removeUndefinedValues: true } });

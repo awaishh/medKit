@@ -34,6 +34,17 @@ function normalizeDate(d) {
 
 const str = (v) => (v === null || v === undefined || v === "" || v === "null" ? undefined : String(v).trim());
 
+// "Tab. Dolo 650 mg" with strength "650 mg" -> "Dolo" (shown as "Dolo 650 mg" with its strength)
+function cleanName(name, strength) {
+  let n = String(name).replace(/^\s*(tab|tabs|tablet|cap|caps|capsule|syp|syr|syrup|inj|oint|gel|drops?)\.?\s+/i, "").trim();
+  if (strength) {
+    const st = String(strength).trim();
+    const esc = st.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    n = n.replace(new RegExp(`\\s*${esc}\\s*$`, "i"), "").trim() || n; // trailing copy of the strength
+  }
+  return n;
+}
+
 // Everyday words elderly patients use for common conditions (helps RAG match "sugar tablet" etc.)
 const LAY_TERMS = [
   [/diabet|sugar|glucose|metformin|glycomet|glimepiride/i, "sugar, blood sugar, diabetes, madhumeh"],
@@ -97,7 +108,7 @@ export async function ingestPrescription({ userId, buffer, mimeType }) {
   const meds = [];
   const list = Array.isArray(data.medicines) ? data.medicines : [];
   for (const [i, raw] of list.entries()) {
-    const name = str(raw?.name);
+    const name = str(raw?.name) && cleanName(str(raw.name), str(raw.strength));
     if (!name) continue;
     const m = {
       userId,

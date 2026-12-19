@@ -16,7 +16,7 @@ export const config = {
   embedDims: Number(e.EMBED_DIMENSIONS || 768),
 
   geminiKey: e.GEMINI_API_KEY,
-  geminiChatModel: e.GEMINI_CHAT_MODEL || "gemini-2.5-flash",
+  geminiChatModel: e.GEMINI_CHAT_MODEL || "gemini-3.5-flash-lite", // gemini-2.5-flash is closed to new API keys
   geminiEmbedModel: e.GEMINI_EMBED_MODEL || "gemini-embedding-001",
 
   ollamaUrl: e.OLLAMA_URL || "http://localhost:11434",

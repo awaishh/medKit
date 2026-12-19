@@ -31,8 +31,9 @@ function keywordBoost(query, text = "") {
   return Math.min(0.15, words.filter((w) => t.includes(w)).length * 0.08);
 }
 
-// a match this close needs no shared word; below it, it does
-const SURE = 0.75;
+// a match this close needs no shared word; below it, it does. Gemini's scores run higher than the
+// local model's (unrelated medicines reach ~0.78), so it needs a higher bar.
+const SURE = config.embedProvider === "gemini" ? 0.85 : 0.75;
 // words that say nothing about which medicine is meant
 const STOP = /^(tablets?|medicines?|medications?|meds?|pills?|capsules?|my|me|i|need|want|give|please|order|some|the|for|and|with|from|that|this|what|which|have|take|is|of|a|an|to|in|on|dawai|dawa|dawaai|goli|ki|ka|ke|mujhe|meri|mera|chahiye|wali|wala)$/;
 
