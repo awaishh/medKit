@@ -1,19 +1,30 @@
-# medKit: one HTTPS address per website and per API (certificates are automatic)
-medkit.3-24-41-234.sslip.io {
+# medKit on medkit.website: one HTTPS address per website and per API (certificates are automatic)
+medkit.website {
 	reverse_proxy 127.0.0.1:3000
 }
-api.medkit.3-24-41-234.sslip.io {
+api.medkit.website {
 	reverse_proxy 127.0.0.1:4000
 }
-medshop.3-24-41-234.sslip.io {
+shop.medkit.website {
 	reverse_proxy 127.0.0.1:3001
 }
-api.medshop.3-24-41-234.sslip.io {
+api.shop.medkit.website {
 	reverse_proxy 127.0.0.1:4001
 }
-medbook.3-24-41-234.sslip.io {
+book.medkit.website {
 	reverse_proxy 127.0.0.1:3002
 }
-api.medbook.3-24-41-234.sslip.io {
+api.book.medkit.website {
 	reverse_proxy 127.0.0.1:4002
+}
+
+# www and the old sslip.io links forward to the new addresses
+www.medkit.website, medkit.3-24-41-234.sslip.io {
+	redir https://medkit.website{uri} permanent
+}
+medshop.3-24-41-234.sslip.io {
+	redir https://shop.medkit.website{uri} permanent
+}
+medbook.3-24-41-234.sslip.io {
+	redir https://book.medkit.website{uri} permanent
 }

@@ -166,21 +166,21 @@ The three apps run online on one AWS EC2 server (Sydney), each with its own addr
 
 | App | Website | API |
 |---|---|---|
-| medKit (patient) | https://medkit.3-24-41-234.sslip.io | https://api.medkit.3-24-41-234.sslip.io |
-| medShop (pharmacy) | https://medshop.3-24-41-234.sslip.io | https://api.medshop.3-24-41-234.sslip.io |
-| medBook (delivery) | https://medbook.3-24-41-234.sslip.io | https://api.medbook.3-24-41-234.sslip.io |
+| medKit (patient) | https://medkit.website | https://api.medkit.website |
+| medShop (pharmacy) | https://shop.medkit.website | https://api.shop.medkit.website |
+| medBook (delivery) | https://book.medkit.website | https://api.book.medkit.website |
 
 Logins are the same demo accounts as locally (patient `demo@gmail.com`, pharmacies `citycare@gmail.com` / `apollo@gmail.com`, captain `captain@gmail.com`, password `123456`).
 
 How it is set up:
 - **AWS**: one EC2 `t3.medium` with a fixed (Elastic) IP; an IAM role gives it DynamoDB, S3 and Polly access, so no AWS keys are stored on it. The online site uses its own `prod_` tables and bucket, separate from local development.
-- **HTTPS**: Caddy gets certificates automatically; `sslip.io` turns the IP into hostnames, so no domain is needed. Browsers need HTTPS for location and the microphone.
+- **Domain and HTTPS**: `medkit.website` (DNS A records point every name to the server's fixed IP); Caddy gets the certificates automatically. Browsers need HTTPS for location and the microphone.
 - **AI**: online the app uses Google Gemini (chat and prescription reading `gemini-3.5-flash-lite`, embeddings `gemini-embedding-001`); locally it uses Ollama. The provider is chosen in each server's `.env`, so the code is the same.
 - **Processes**: PM2 runs the six parts and restarts them on crash or reboot ([deploy/ecosystem.config.cjs](deploy/ecosystem.config.cjs), [deploy/Caddyfile](deploy/Caddyfile)).
 
 Update the live site after committing: `bash deploy/update.sh` (uploads the latest commit, builds the websites and restarts; the server's own `.env` files are kept).
 
-Moving to your own domain later: point DNS records (`medkit.example.com`, `api.medkit.example.com`, and the same for medshop and medbook) at the server IP, replace the hostnames in `/etc/caddy/Caddyfile`, update `WEB_ORIGIN` in the three server `.env` files and `NEXT_PUBLIC_API_URL` in the three `web/.env.production` files on the server, then run `bash deploy/update.sh`.
+Changing the domain: point the DNS records at the server IP, replace the hostnames in `/etc/caddy/Caddyfile` ([deploy/Caddyfile](deploy/Caddyfile)), update `WEB_ORIGIN` in the three server `.env` files and `NEXT_PUBLIC_API_URL` in the three `web/.env.production` files on the server, then run `bash deploy/update.sh`.
 
 ## Usage walkthrough
 
