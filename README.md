@@ -56,11 +56,11 @@ Elderly people often find it hard to get to a pharmacy, especially in winter, an
 
 ## Architecture
 
-**[Open the full architecture diagram in Excalidraw](https://excalidraw.com/#json=Oi96K6XC6RN4hgDuvEoOF,wQWvZG5OPfLMO1cO6Q8gbw)**
+**[Open the full architecture diagram in Excalidraw](https://excalidraw.com/#json=IzwXvleHNPq0Hcf9DnywJ,KchFyM2b9vVkrWk4kFQEbA)**
 
 One diagram holds all three views: the overall architecture, the detailed view (every app, its parts, the AWS services and the order flow) and the OCR + RAG pipelines. It opens in Excalidraw, where you can zoom and pan. The sections below explain each view in words.
 
-[![medKit architecture diagram](docs/medkit-architecture-icons.png)](https://excalidraw.com/#json=Oi96K6XC6RN4hgDuvEoOF,wQWvZG5OPfLMO1cO6Q8gbw)
+[![medKit architecture diagram](docs/medkit-architecture-icons.png)](https://excalidraw.com/#json=IzwXvleHNPq0Hcf9DnywJ,KchFyM2b9vVkrWk4kFQEbA)
 
 *Click the picture to open the interactive diagram.*
 
