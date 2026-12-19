@@ -160,6 +160,28 @@ Demo accounts:
 - Captain app: email `captain@gmail.com`, password `123456`
 - Pharmacy owners: `citycare@gmail.com` (City Care Pharmacy) and `apollo@gmail.com` (Apollo Medicos), password `123456`. The session belongs to the browser tab, so each tab can be signed in to a different pharmacy
 
+## Live demo (deployment)
+
+The three apps run online on one AWS EC2 server (Sydney), each with its own address:
+
+| App | Website | API |
+|---|---|---|
+| medKit (patient) | https://medkit.3-24-41-234.sslip.io | https://api.medkit.3-24-41-234.sslip.io |
+| medShop (pharmacy) | https://medshop.3-24-41-234.sslip.io | https://api.medshop.3-24-41-234.sslip.io |
+| medBook (delivery) | https://medbook.3-24-41-234.sslip.io | https://api.medbook.3-24-41-234.sslip.io |
+
+Logins are the same demo accounts as locally (patient `demo@gmail.com`, pharmacies `citycare@gmail.com` / `apollo@gmail.com`, captain `captain@gmail.com`, password `123456`).
+
+How it is set up:
+- **AWS**: one EC2 `t3.medium` with a fixed (Elastic) IP; an IAM role gives it DynamoDB, S3 and Polly access, so no AWS keys are stored on it. The online site uses its own `prod_` tables and bucket, separate from local development.
+- **HTTPS**: Caddy gets certificates automatically; `sslip.io` turns the IP into hostnames, so no domain is needed. Browsers need HTTPS for location and the microphone.
+- **AI**: online the app uses Google Gemini (chat and prescription reading `gemini-3.5-flash-lite`, embeddings `gemini-embedding-001`); locally it uses Ollama. The provider is chosen in each server's `.env`, so the code is the same.
+- **Processes**: PM2 runs the six parts and restarts them on crash or reboot ([deploy/ecosystem.config.cjs](deploy/ecosystem.config.cjs), [deploy/Caddyfile](deploy/Caddyfile)).
+
+Update the live site after committing: `bash deploy/update.sh` (uploads the latest commit, builds the websites and restarts; the server's own `.env` files are kept).
+
+Moving to your own domain later: point DNS records (`medkit.example.com`, `api.medkit.example.com`, and the same for medshop and medbook) at the server IP, replace the hostnames in `/etc/caddy/Caddyfile`, update `WEB_ORIGIN` in the three server `.env` files and `NEXT_PUBLIC_API_URL` in the three `web/.env.production` files on the server, then run `bash deploy/update.sh`.
+
 ## Usage walkthrough
 
 1. Open the four URLs above in separate browser windows. The patient app starts at a home page; log in with the demo account to reach the chat. Allow microphone and location access when prompted.
