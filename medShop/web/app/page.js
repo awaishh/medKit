@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ShieldCheck, Mail, Lock, Eye, EyeOff, ArrowRight, Loader2, Info } from "lucide-react";
-import { RxMark } from "@/components/RxHeader";
+import { RxLogo } from "@/components/RxHeader";
 import { api, getSession, saveSession } from "@/lib/api";
 
 // demo owner accounts created by medShop's setup script (password 123456)
@@ -47,9 +47,8 @@ export default function OwnerSignIn() {
     <div className="flex min-h-screen flex-col">
       <header className="border-b border-rx-line bg-rx-card">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-2.5 px-6 text-rx-primary">
-          <RxMark />
-          <span className="text-lg font-semibold text-rx-ink">medShop</span>
-          <span className="ml-1 rounded-full bg-rx-variant px-2.5 py-0.5 text-xs font-medium text-rx-muted">Pharmacy Partner Portal</span>
+          <RxLogo />
+          
         </div>
       </header>
 

@@ -1,7 +1,7 @@
 "use client";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Stethoscope, CalendarClock, Loader2, MessageCircle } from "lucide-react";
+import { Stethoscope, CalendarClock, Loader2, MessageCircle, Plus, Check, X, Trash2, Phone } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { AppointmentCard, openWhatsApp, openBlank } from "@/components/ChatCards";
@@ -19,7 +19,10 @@ function Appointments() {
   const params = useSearchParams();
   const [reason, setReason] = useState(params.get("reason") || "");
   const [when, setWhen] = useState(TIMES[0]);
-  const [doctor, setDoctor] = useState(user.doctorName || "");
+  const [doctors, setDoctors] = useState(null); // saved doctors + those found on prescriptions
+  const [doctorId, setDoctorId] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState({ name: "", clinic: "", phone: "" });
   const [list, setList] = useState(null);
   const [latest, setLatest] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -27,7 +30,32 @@ function Appointments() {
 
   useEffect(() => {
     api("/api/appointments").then(setList).catch((e) => { setList([]); setError(e.message); });
+    loadDoctors();
   }, []);
+
+  async function loadDoctors(select) {
+    const d = await api("/api/doctors").catch(() => []);
+    setDoctors(d);
+    setDoctorId((cur) => select || (d.some((x) => x.id === cur) ? cur : d[0]?.id || ""));
+    if (!d.length) setAdding(true);
+  }
+  async function addDoctor(e) {
+    e.preventDefault();
+    setError("");
+    try {
+      const doc = await api("/api/doctors", { method: "POST", body: JSON.stringify(draft) });
+      setDraft({ name: "", clinic: "", phone: "" });
+      setAdding(false);
+      await loadDoctors(doc.id);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+  async function removeDoctor(id) {
+    await api(`/api/doctors/${id}`, { method: "DELETE" }).catch(() => {});
+    await loadDoctors();
+  }
+  const chosen = doctors?.find((d) => d.id === doctorId);
 
   async function book(e) {
     e.preventDefault();
@@ -35,8 +63,9 @@ function Appointments() {
     setBusy(true);
     setError("");
     try {
-      const a = await api("/api/appointments", { method: "POST", body: JSON.stringify({ reason, when, doctor }) });
+      const a = await api("/api/appointments", { method: "POST", body: JSON.stringify({ reason, when, doctorId: chosen?.saved ? chosen.id : undefined, doctor: chosen && !chosen.saved ? chosen.name : undefined }) });
       setLatest(a);
+      loadDoctors(a.doctorId); // a doctor from a prescription is saved once booked
       setList((l) => [a, ...(l || [])]);
       openWhatsApp(a.waLink, win);
     } catch (err) {
@@ -50,15 +79,67 @@ function Appointments() {
     <div className="mx-auto max-w-5xl px-6 py-10">
       <div className="eyebrow">Doctor</div>
       <h1 className="mt-2 text-3xl font-bold tracking-tight text-white">Book an appointment</h1>
-      <p className="mt-2 text-white/55">WhatsApp opens with your details, reason and medicines ready for the clinic. Just press Send, and they will reply with a time.</p>
+      <p className="mt-2 text-white/55">Pick your doctor, and WhatsApp opens with your details, reason and medicines ready. Just press Send, and they will reply with a time.</p>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1.1fr_1fr]">
-        <form onSubmit={book} className="space-y-5 rounded-xl border border-white/[0.08] bg-[#111] p-5">
-          <label className="block">
-            <span className="text-sm font-medium text-white/70">Doctor</span>
-            <input value={doctor} onChange={(e) => setDoctor(e.target.value)} placeholder="Your doctor (from your prescription)"
-              className="mt-1.5 h-10 w-full rounded-md border border-white/10 bg-[#141414] px-3 text-sm text-white placeholder:text-white/25 focus:border-white/30 focus:outline-none" />
-          </label>
+        <div className="space-y-5 rounded-xl border border-white/[0.08] bg-[#111] p-5">
+          {/* your doctors: one tap to choose */}
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium text-white/70">Your doctors</span>
+              {!adding && (
+                <button type="button" onClick={() => setAdding(true)} className="flex items-center gap-1 text-xs font-semibold text-coral hover:underline" data-testid="add-doctor">
+                  <Plus className="size-3.5" /> Add a doctor
+                </button>
+              )}
+            </div>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Choose a doctor" data-testid="doctors">
+              {!doctors && <div className="py-4"><Loader2 className="size-4 animate-spin text-white/40" /></div>}
+              {doctors?.map((d) => {
+                const on = d.id === doctorId;
+                return (
+                  <div key={d.id} role="radio" aria-checked={on} tabIndex={0} onClick={() => setDoctorId(d.id)} onKeyDown={(e) => e.key === "Enter" && setDoctorId(d.id)}
+                    className={cn("group relative cursor-pointer rounded-lg border p-3 text-left transition", on ? "border-coral bg-coral/[0.07]" : "border-white/10 hover:border-white/25")}>
+                    <div className="flex items-start gap-3">
+                      <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-bold", on ? "bg-coral text-black" : "bg-white/[0.06] text-white/70")}>
+                        {on ? <Check className="size-4" /> : d.name.replace(/^Dr\.?\s*/, "").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-white">{d.name}</p>
+                        <p className="truncate text-xs text-white/45">{d.clinic || d.speciality || (d.source === "prescription" ? "From your prescription" : d.source === "booking" ? "Booked before" : d.source === "profile" ? "From your profile" : "Saved doctor")}</p>
+                        <p className="mt-1 flex items-center gap-1 text-[11px] text-white/40">
+                          <Phone className="size-3" /> {d.phone ? `WhatsApp ${d.phone}` : "Via the clinic line"}
+                          {d.lastBooked && <span>· booked {new Date(d.lastBooked).toLocaleDateString([], { day: "numeric", month: "short" })}</span>}
+                        </p>
+                      </div>
+                    </div>
+                    {d.saved && (
+                      <button type="button" onClick={(e) => { e.stopPropagation(); removeDoctor(d.id); }} title="Remove from your doctors"
+                        className="absolute right-2 top-2 hidden rounded p-1 text-white/30 hover:text-destructive group-hover:block"><Trash2 className="size-3.5" /></button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {adding && (
+              <form onSubmit={addDoctor} className="mt-3 space-y-2 rounded-lg border border-white/10 bg-white/[0.02] p-3" data-testid="doctor-form">
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="Doctor's name" required
+                    className="h-9 rounded-md border border-white/10 bg-[#141414] px-3 text-sm text-white placeholder:text-white/25 focus:border-white/30 focus:outline-none" />
+                  <input value={draft.clinic} onChange={(e) => setDraft({ ...draft, clinic: e.target.value })} placeholder="Clinic or hospital (optional)"
+                    className="h-9 rounded-md border border-white/10 bg-[#141414] px-3 text-sm text-white placeholder:text-white/25 focus:border-white/30 focus:outline-none" />
+                </div>
+                <input value={draft.phone} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} placeholder="Doctor's WhatsApp number (optional, 10 digits)" inputMode="tel"
+                  className="h-9 w-full rounded-md border border-white/10 bg-[#141414] px-3 text-sm text-white placeholder:text-white/25 focus:border-white/30 focus:outline-none" />
+                <div className="flex gap-2">
+                  <button className="rounded-md bg-coral px-3 py-1.5 text-xs font-semibold text-black">Save doctor</button>
+                  {doctors?.length > 0 && <button type="button" onClick={() => setAdding(false)} className="flex items-center gap-1 rounded-md border border-white/10 px-3 py-1.5 text-xs text-white/70"><X className="size-3" /> Cancel</button>}
+                </div>
+              </form>
+            )}
+          </div>
+
+        <form onSubmit={book} className="space-y-5">
 
           <div>
             <span className="text-sm font-medium text-white/70">Reason</span>
@@ -84,11 +165,12 @@ function Appointments() {
 
           <button disabled={busy} data-testid="book-appointment"
             className="flex w-full items-center justify-center gap-2 rounded-md bg-[#25d366] py-3 text-sm font-semibold text-black transition hover:brightness-105 disabled:opacity-60">
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <MessageCircle className="size-4" />} Book on WhatsApp
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <MessageCircle className="size-4" />} {chosen ? `Book ${chosen.name} on WhatsApp` : "Book on WhatsApp"}
           </button>
           {error && <p className="text-sm text-destructive">{error}</p>}
           {latest && <AppointmentCard a={latest} />}
         </form>
+        </div>
 
         <section className="rounded-xl border border-white/[0.08] bg-[#111] p-5">
           <h2 className="flex items-center gap-2 font-semibold text-white"><Stethoscope className="size-4 text-coral" /> Your requests</h2>

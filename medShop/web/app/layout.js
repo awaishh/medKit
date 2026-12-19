@@ -7,7 +7,7 @@ const robotoMono = Roboto_Mono({ subsets: ["latin"], weight: ["500"], variable: 
 export const metadata = {
   title: "medShop Pharmacy",
   description: "Pharmacy catalogue and owner portal for medKit orders.",
-  icons: { icon: "/icon.svg" },
+  icons: { icon: "/icon.png" },
 };
 
 export default function RootLayout({ children }) {

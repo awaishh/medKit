@@ -13,7 +13,7 @@ import { signUp, logIn, getMe, updateProfile, resetShareId, publicCard, addSympt
 import { chat, resetSession } from "./agent/agent.js";
 import { analyzeSymptom } from "./services/symptomAI.js";
 import { notifyFamily, familyLog } from "./services/family.js";
-import { bookAppointment, listAppointments } from "./services/appointments.js";
+import { bookAppointment, listAppointments, listDoctors, saveDoctor, deleteDoctor } from "./services/appointments.js";
 
 // street address for a point (OpenStreetMap reverse geocoding), cached so we ask once per place
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -112,8 +112,12 @@ export function createApp() {
   app.get("/api/appointments", async (req, res) => res.json(await listAppointments(req.userId)));
   app.post("/api/appointments", async (req, res) => {
     const b = req.body || {};
-    res.json(await bookAppointment(req.userId, { reason: b.reason, when: b.when, doctor: b.doctor }));
+    res.json(await bookAppointment(req.userId, { reason: b.reason, when: b.when, doctor: b.doctor, doctorId: b.doctorId }));
   });
+  // the patient's doctors: saved ones plus those found on prescriptions and earlier bookings
+  app.get("/api/doctors", async (req, res) => res.json(await listDoctors(req.userId)));
+  app.post("/api/doctors", async (req, res) => res.json(await saveDoctor(req.userId, req.body || {})));
+  app.delete("/api/doctors/:id", async (req, res) => res.json(await deleteDoctor(req.userId, req.params.id)));
 
   // Symptoms (3D body map)
   app.get("/api/symptoms", async (req, res) => res.json(await listSymptoms(req.userId)));
