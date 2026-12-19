@@ -56,15 +56,17 @@ Elderly people often find it hard to get to a pharmacy, especially in winter, an
 
 ## Architecture
 
+**[Open the full architecture diagram in Excalidraw](https://excalidraw.com/#json=KqWYIl1EycQa3oBqcws0d,xCD48JdRs__sUe1CC_9fHA)**
+
+One diagram holds all three views: the overall architecture, the detailed view (every app, its parts, the AWS services and the order flow) and the OCR + RAG pipelines. It opens in Excalidraw, where you can zoom and pan. The sections below explain each view in words.
+
+[![medKit architecture diagram](docs/medkit-architecture-icons.png)](https://excalidraw.com/#json=KqWYIl1EycQa3oBqcws0d,xCD48JdRs__sUe1CC_9fHA)
+
+*Click the picture to open the interactive diagram.*
+
 ### 1. Overall architecture
 
-Three independent apps, each with its own website, API server and DynamoDB tables. They talk only through HTTP APIs and webhooks, signed with a shared partner key. The red numbers follow one request, from "I need my thyroid medicine" to the delivery.
-
-![medKit overall architecture](docs/medkit-architecture.png)
-
-*Detailed view:* every app, its parts, the AWS services and the order flow.
-
-![medKit detailed architecture](docs/medkit-architecture-detailed.png)
+Three independent apps, each with its own website, API server and DynamoDB tables. They talk only through HTTP APIs and webhooks, signed with a shared partner key. In the diagram, the red numbers follow one request, from "I need my thyroid medicine" to the delivery.
 
 | App | Role | API | Web |
 |---|---|---|---|
@@ -77,8 +79,6 @@ Three independent apps, each with its own website, API server and DynamoDB table
 ### 2. OCR + RAG architecture
 
 How a prescription is read once (OCR), and how every question is answered from it (RAG: retrieve the saved facts first, then let the AI answer using only those facts).
-
-![medKit OCR and RAG architecture](docs/medkit-architecture-ocr-rag.png)
 
 *A. Reading a prescription (OCR), once per upload*
 1. The photo or PDF is saved privately to *Amazon S3*, then straightened and resized.
