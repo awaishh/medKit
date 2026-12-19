@@ -5,8 +5,8 @@ const roboto = Roboto({ subsets: ["latin"], weight: ["400", "500", "600", "700"]
 const robotoMono = Roboto_Mono({ subsets: ["latin"], weight: ["500"], variable: "--font-roboto-mono" });
 
 export const metadata = {
-  title: "medShop Pharmacy",
-  description: "Pharmacy catalogue and owner portal for medKit orders.",
+  title: "medshop · pharmacy partner portal",
+  description: "medshop is the pharmacy portal for medkit orders: order checklist, catalogue and stock.",
   icons: { icon: "/icon.png" },
 };
 

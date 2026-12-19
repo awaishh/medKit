@@ -5,8 +5,8 @@ const roboto = Roboto({ subsets: ["latin"], weight: ["400", "500", "700", "900"]
 const robotoMono = Roboto_Mono({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-roboto-mono" });
 
 export const metadata = {
-  title: "medBook Captain",
-  description: "Deliver medicines from nearby pharmacies and earn fast.",
+  title: "medbook · delivery captain app",
+  description: "medbook: deliver medicines from nearby pharmacies to medkit patients and earn fast.",
   icons: { icon: "/icon.png" },
 };
 

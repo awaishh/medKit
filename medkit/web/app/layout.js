@@ -8,8 +8,8 @@ const robotoSerif = Roboto_Serif({ subsets: ["latin"], style: ["italic"], weight
 const caveat = Caveat({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-caveat" });
 
 export const metadata = {
-  title: "medKit · your prescriptions, remembered",
-  description: "medKit reads your prescriptions, answers questions about them and gets medicines delivered home.",
+  title: "medkit · your prescriptions, remembered",
+  description: "medkit reads your prescriptions, answers questions about them and gets medicines delivered home.",
   icons: { icon: "/icon.svg" },
 };
 
