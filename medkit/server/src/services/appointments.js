@@ -80,16 +80,24 @@ export async function pickDoctor(userId, text = "", user) {
     || doctors[0] || null;
 }
 
-export async function bookAppointment(userId, { reason = "", when = "", doctor = "", doctorId = "" } = {}) {
+export async function bookAppointment(userId, { reason = "", when = "", doctor = "", doctorId = "", oneTime = null } = {}) {
   const user = (await getItem(table("users"), { userId })) || {};
   const doctors = await listDoctors(userId, user);
+  // a one-time booking: details typed in for this request only, never added to "Your doctors"
+  if (oneTime) {
+    const name = clean(oneTime.name, 60);
+    if (name.replace(/^dr\.?\s*/i, "").length < 2) throw httpError(400, "Please enter the doctor's name");
+    const phone = String(oneTime.phone || "").replace(/\D/g, "").slice(-10);
+    if (phone.length !== 10) throw httpError(400, "Please enter the doctor's 10-digit WhatsApp number");
+    oneTime = { name: drName(name), clinic: clean(oneTime.clinic, 80) || null, phone, once: true };
+  }
   // the doctor: chosen from the list, else a name typed in, else the one the reason mentions or the usual one
-  let doc = (doctorId && doctors.find((d) => d.id === doctorId))
+  let doc = oneTime || (doctorId && doctors.find((d) => d.id === doctorId))
     || (clean(doctor, 60) && (doctors.find((d) => key(d.name) === key(doctor)) || { name: drName(clean(doctor, 60)) }))
     || (await pickDoctor(userId, reason, user));
 
   // booking a doctor from a prescription (or typed in) saves them, so next time they are one tap away
-  if (doc && !doc.saved) doc = { ...(await saveDoctor(userId, { name: doc.name, clinic: doc.clinic })), saved: true };
+  if (doc && !doc.saved && !doc.once) doc = { ...(await saveDoctor(userId, { name: doc.name, clinic: doc.clinic })), saved: true };
 
   const meds = (await queryByUser(table("medicines"), userId).catch(() => []))
     .sort((a, b) => (b.prescriptionDate || "").localeCompare(a.prescriptionDate || ""));

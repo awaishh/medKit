@@ -57,6 +57,27 @@ function Appointments() {
   }
   const chosen = doctors?.find((d) => d.id === doctorId);
 
+  // one-time booking: type any doctor's details and press Enter; nothing is saved to "Your doctors"
+  const [quick, setQuick] = useState({ name: "", phone: "", reason: "" });
+  const [quickBusy, setQuickBusy] = useState(false);
+  const [quickError, setQuickError] = useState("");
+  async function bookOnce(e) {
+    e.preventDefault();
+    const win = openBlank(); // opened during the key press / click so WhatsApp is not blocked
+    setQuickBusy(true);
+    setQuickError("");
+    try {
+      const a = await api("/api/appointments", { method: "POST", body: JSON.stringify({ reason: quick.reason, when: "Earliest available", oneTime: { name: quick.name, phone: quick.phone } }) });
+      setList((l) => [a, ...(l || [])]);
+      setQuick({ name: "", phone: "", reason: "" });
+      openWhatsApp(a.waLink, win);
+    } catch (err) {
+      win?.close();
+      setQuickError(err.message);
+    }
+    setQuickBusy(false);
+  }
+
   async function book(e) {
     e.preventDefault();
     const win = openBlank(); // opened during the click so the browser allows WhatsApp to open
@@ -172,6 +193,27 @@ function Appointments() {
         </form>
         </div>
 
+        <div className="space-y-6">
+        {/* a doctor who is not in your list: type the details, press Enter, WhatsApp opens (not saved) */}
+        <form onSubmit={bookOnce} className="rounded-xl border border-white/[0.08] bg-[#111] p-5" data-testid="quick-book">
+          <h2 className="flex items-center gap-2 font-semibold text-white"><MessageCircle className="size-4 text-[#25d366]" /> Another doctor</h2>
+          <p className="mt-1 text-sm text-white/45">Type the details and press Enter. WhatsApp opens with your request; this doctor is not saved.</p>
+          <div className="mt-3 space-y-2">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <input value={quick.name} onChange={(e) => setQuick({ ...quick, name: e.target.value })} placeholder="Doctor's name" required
+                className="h-10 rounded-md border border-white/10 bg-[#141414] px-3 text-sm text-white placeholder:text-white/25 focus:border-white/30 focus:outline-none" />
+              <input value={quick.phone} onChange={(e) => setQuick({ ...quick, phone: e.target.value })} placeholder="WhatsApp number" inputMode="tel" required
+                className="h-10 rounded-md border border-white/10 bg-[#141414] px-3 text-sm text-white placeholder:text-white/25 focus:border-white/30 focus:outline-none" />
+            </div>
+            <input value={quick.reason} onChange={(e) => setQuick({ ...quick, reason: e.target.value })} placeholder="Reason (optional), then press Enter"
+              className="h-10 w-full rounded-md border border-white/10 bg-[#141414] px-3 text-sm text-white placeholder:text-white/25 focus:border-white/30 focus:outline-none" />
+            <button disabled={quickBusy} className="flex w-full items-center justify-center gap-2 rounded-md border border-[#25d366]/60 py-2 text-sm font-semibold text-white transition hover:bg-[#25d366]/10 disabled:opacity-60">
+              {quickBusy ? <Loader2 className="size-4 animate-spin" /> : <MessageCircle className="size-4 text-[#25d366]" />} Open WhatsApp
+            </button>
+            {quickError && <p className="text-sm text-destructive">{quickError}</p>}
+          </div>
+        </form>
+
         <section className="rounded-xl border border-white/[0.08] bg-[#111] p-5">
           <h2 className="flex items-center gap-2 font-semibold text-white"><Stethoscope className="size-4 text-coral" /> Your requests</h2>
           <ul className="mt-4 divide-y divide-white/[0.06]" data-testid="appointments">
@@ -188,6 +230,7 @@ function Appointments() {
             ))}
           </ul>
         </section>
+        </div>
       </div>
 
       <p className="mt-8 text-xs text-white/35">For a serious problem, don’t wait for an appointment: call 108.</p>

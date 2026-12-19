@@ -112,7 +112,7 @@ export function createApp() {
   app.get("/api/appointments", async (req, res) => res.json(await listAppointments(req.userId)));
   app.post("/api/appointments", async (req, res) => {
     const b = req.body || {};
-    res.json(await bookAppointment(req.userId, { reason: b.reason, when: b.when, doctor: b.doctor, doctorId: b.doctorId }));
+    res.json(await bookAppointment(req.userId, { reason: b.reason, when: b.when, doctor: b.doctor, doctorId: b.doctorId, oneTime: b.oneTime }));
   });
   // the patient's doctors: saved ones plus those found on prescriptions and earlier bookings
   app.get("/api/doctors", async (req, res) => res.json(await listDoctors(req.userId)));
