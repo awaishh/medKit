@@ -9,6 +9,7 @@ import { listenOnce, speak, stopSpeaking, speechSupported } from "@/lib/voice";
 import { getChat, saveChat, newChatId } from "@/lib/chats";
 import { useLocation } from "@/lib/location";
 import MedicineCard from "@/components/MedicineCard";
+import TypingText from "@/components/TypingText";
 import OrderCard from "@/components/OrderCard";
 import { FamilyCard, AppointmentCard, OffPrescriptionCard, openWhatsApp } from "@/components/ChatCards";
 import { cn } from "@/lib/utils";
@@ -64,6 +65,11 @@ function catchUp(all, o) {
   };
 }
 
+/** A reply that was still being typed when the chat was saved: show it whole, with its cards after it. */
+function finishTyping(list) {
+  return list.flatMap((m) => (m.typing ? [{ ...m, typing: false, after: undefined }, ...(m.after || [])] : [m]));
+}
+
 function greeting() {
   const h = new Date().getHours();
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
@@ -92,6 +98,12 @@ function Chat() {
   const voiceRef = useRef(voiceOn);
   const langRef = useRef(lang);
   const bottomRef = useRef(null);
+  // scroll the chat area itself to the very bottom (scrolling to a marker left the newest
+  // message hidden behind the reply box, which floats over the bottom of the page)
+  const scrollDown = (smooth) => {
+    const box = bottomRef.current?.closest("main");
+    if (box) box.scrollTo({ top: box.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+  };
   const taRef = useRef(null);
   voiceRef.current = voiceOn;
   langRef.current = lang;
@@ -100,7 +112,7 @@ function Chat() {
   useEffect(() => {
     if (!chatId) { router.replace(`/chat?c=${newChatId()}`); return; }
     const saved = getChat(user.userId, chatId);
-    setMessages(saved?.messages || []);
+    setMessages(finishTyping(saved?.messages || []));
     setOrders(saved?.orders || {});
     setError("");
     stopSpeaking();
@@ -162,7 +174,7 @@ function Chat() {
   }, [user.userId]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); // returns a Promise in newer browsers
+    scrollDown(true);
   }, [messages, status]);
 
   const moving = Object.values(orders).some((o) => ["ASSIGNED", "ON_THE_WAY"].includes(o.status));
@@ -189,13 +201,13 @@ function Chat() {
     setStatus("thinking");
     try {
       const r = await api("/api/chat", { method: "POST", body: JSON.stringify({ sessionId: chatId, text, lang }) });
-      setMessages((m) => [
-        ...m,
-        { role: "assistant", text: r.reply, cards: r.cards?.length && !r.orderId ? r.cards : undefined, offer: r.offPrescription },
+      const after = [
         ...(r.orderId ? [{ role: "order", orderId: r.orderId }] : []),
         ...(r.family ? [{ role: "family", family: r.family }] : []),
         ...(r.appointment ? [{ role: "appointment", appointment: r.appointment }] : []),
-      ]);
+      ];
+      // typed out word by word; its cards (order, family, appointment) appear once the text is written
+      setMessages((m) => [...m, { role: "assistant", text: r.reply, cards: r.cards?.length && !r.orderId ? r.cards : undefined, offer: r.offPrescription, typing: true, after }]);
       if (r.family?.whatsapp) openWhatsApp(r.family.whatsapp);
       if (r.appointment?.waLink) openWhatsApp(r.appointment.waLink); // may be blocked as a pop-up: the card has the button
       if (voiceRef.current) {
@@ -319,9 +331,14 @@ function Chat() {
               <div key={i} data-role="assistant" className="flex gap-4">
                 <img src="/mark.svg" alt="" className="mt-0.5 size-6 shrink-0" />
                 <div className="min-w-0 flex-1 space-y-4">
-                  <p className="text-[15px] leading-7 text-white/85">{m.text}</p>
-                  {m.offer && <OffPrescriptionCard m={m.offer} open={i === messages.length - 1 && status === "idle"} onAnswer={send} />}
-                  {m.cards && (
+                  <TypingText text={m.text} animate={!!m.typing} className="text-[15px] leading-7 text-white/85"
+                    onTick={() => scrollDown(false)}
+                    onDone={() => setMessages((ms) => {
+                      const k = ms.indexOf(m);
+                      return k < 0 ? ms : [...ms.slice(0, k), { ...m, typing: false, after: undefined }, ...(m.after || []), ...ms.slice(k + 1)];
+                    })} />
+                  {!m.typing && m.offer && <OffPrescriptionCard m={m.offer} open={i === messages.length - 1 && status !== "thinking"} onAnswer={send} />}
+                  {!m.typing && m.cards && (
                     <div>
                       <div className="mb-2 flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-white/35"><Pill className="size-3" /> Sources · your prescriptions</div>
                       <div className="grid gap-2 sm:grid-cols-2">{m.cards.map((c) => <MedicineCard key={c.medicineId} m={c} />)}</div>
@@ -334,7 +351,7 @@ function Chat() {
           {status === "thinking" && (
             <div className="flex gap-4">
               <img src="/mark.svg" alt="" className="mt-0.5 size-6 shrink-0 animate-pulse" />
-              <p className="caret text-[15px] text-white/45">Checking your prescriptions</p>
+              <p className="thinking text-[15px] text-white/45" data-testid="thinking">Thinking</p>
             </div>
           )}
           <div ref={bottomRef} />

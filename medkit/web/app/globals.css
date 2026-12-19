@@ -135,3 +135,7 @@ body { background: var(--background); }
 /* order notification pop-in */
 @keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 .toast-in { animation: toast-in .25s ease-out; }
+
+/* "Thinking..." while the assistant works on a reply: three dots that fill in */
+@keyframes thinking-dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75%, 100% { content: "..."; } }
+.thinking::after { content: ""; display: inline-block; width: 1.2em; animation: thinking-dots 1.2s steps(1) infinite; }
