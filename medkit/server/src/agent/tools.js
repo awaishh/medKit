@@ -120,6 +120,7 @@ export function makeExecutor(userId, lastUserText, turn) {
       }
       case "get_order_status": {
         const o = input.orderId ? await getOrder(input.orderId) : await latestOrder(userId);
+        turn.statusChecked = true;
         if (!o) return { error: "No order found." };
         const items = (o.items || []).map((i) => `${i.name} ${i.strength || ""}`.trim()).join(", ");
         const d = o.delivery || {};

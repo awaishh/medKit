@@ -48,6 +48,7 @@ function cleanName(name, strength) {
 // Everyday words elderly patients use for common conditions (helps RAG match "sugar tablet" etc.)
 const LAY_TERMS = [
   [/diabet|sugar|glucose|metformin|glycomet|glimepiride/i, "sugar, blood sugar, diabetes, madhumeh"],
+  [/insulin|glargine|aspart|lispro|actrapid|lantus/i, "insulin, insulin injection, sugar injection, diabetes"],
   [/pressure|hypertens|\bbp\b|amlodipine|telmisartan|telma|losartan|losar/i, "BP, high blood pressure, heart, hypertension"],
   [/thyroid|levothyrox|thyronorm|eltroxin/i, "thyroid, thyroid tablet, hypothyroidism"],
   [/calcium|shelcal/i, "calcium, calcium tablet, vitamin D"],

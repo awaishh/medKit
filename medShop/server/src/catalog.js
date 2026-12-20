@@ -32,6 +32,11 @@ export const CATALOG = [
   { id: "refresh-tears", brand: "Refresh Tears", strength: "0.5%", generic: "Carboxymethylcellulose eye drops", form: "drops", category: "Eye care", pack: "10 ml", price: 145, color: "#1f618d" },
   { id: "volini-gel", brand: "Volini", strength: "30 g", generic: "Diclofenac pain relief gel", form: "gel", category: "Fever & pain", pack: "30 g tube", price: 145, color: "#c0392b" },
   { id: "asthalin-inhaler", brand: "Asthalin", strength: "100 mcg", generic: "Salbutamol inhaler", form: "inhaler", category: "Breathing", pack: "200 doses", price: 160, color: "#2e86c1", keywords: ["inhaler", "asthma", "pump", "saans"] },
+  // insulin (prescription only) and pen needles
+  { id: "insulin-glargine", brand: "Insulin Glargine", strength: "100 IU/ml", generic: "Long-acting insulin", form: "pen", category: "Diabetes", pack: "3 ml pen", price: 720, color: "#6c3483", keywords: ["insulin", "glargine", "long acting insulin", "basal insulin", "night insulin", "sugar injection"] },
+  { id: "insulin-aspart", brand: "Insulin Aspart", strength: "100 IU/ml", generic: "Rapid-acting insulin", form: "pen", category: "Diabetes", pack: "3 ml pen", price: 560, color: "#d35400", keywords: ["insulin", "aspart", "rapid acting insulin", "fast acting insulin", "mealtime insulin", "sugar injection"] },
+  { id: "human-insulin-r", brand: "Human Insulin", strength: "40 IU/ml", generic: "Regular (short-acting) insulin", form: "vial", category: "Diabetes", pack: "10 ml vial", price: 165, color: "#1f618d", keywords: ["insulin", "regular insulin", "human insulin", "insulin vial", "sugar injection"] },
+  { id: "pen-needles", brand: "Pen Needles", strength: "4 mm", generic: "Insulin pen needles", form: "pads", category: "Diabetes care", pack: "10 needles", price: 180, color: "#566573", keywords: ["pen needles", "insulin needles", "needles", "needle"] },
   { id: "ors-electral", brand: "Electral", strength: "21.8 g", generic: "Oral rehydration salts", form: "sachet", category: "Hydration", pack: "1 sachet", price: 22, color: "#f1c40f" },
 
   // ---- more everyday medicines ----
@@ -96,5 +101,9 @@ export function matchCatalog(name, strength) {
   const n = norm(name);
   const s = norm(strength);
   const byBrand = CATALOG.filter((c) => norm(c.brand) === n || norm(c.generic) === n);
-  return byBrand.find((c) => norm(c.strength) === s) || (s ? null : byBrand[0]) || null;
+  const exact = byBrand.find((c) => norm(c.strength) === s);
+  if (exact || !s) return exact || byBrand[0] || null;
+  // insulin is sold in one strength; a prescription often writes the dose ("12 units") where the strength goes
+  if (byBrand.length === 1 && /units?|iu/i.test(strength) && /IU\/ml/.test(byBrand[0].strength)) return byBrand[0];
+  return null;
 }

@@ -101,7 +101,35 @@ function spray(m) {
   <text x="150" y="264" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" fill="#333">${esc(fit(m.generic, 26))}</text>`;
 }
 
-const draw = { tablet: box, capsule: box, syrup: (m) => bottle(m), drops: (m) => bottle(m, true), gel: tube, inhaler, sachet, pads: pack, spray };
+// an insulin pen lying on its side, with its cap and dose dial
+function pen(m) {
+  return `
+  <rect x="40" y="108" width="200" height="40" rx="18" fill="${m.color}"/>
+  <rect x="40" y="108" width="62" height="40" rx="18" fill="${shade(m.color, -45)}"/>
+  <rect x="150" y="114" width="56" height="28" rx="6" fill="#fff" opacity="0.9"/>
+  <line x1="160" y1="128" x2="196" y2="128" stroke="${shade(m.color, 40)}" stroke-width="3" stroke-dasharray="3 4"/>
+  <rect x="236" y="116" width="22" height="24" rx="5" fill="${shade(m.color, -60)}"/>
+  <rect x="256" y="124" width="10" height="8" rx="2" fill="#bbb"/>
+  <text x="150" y="80" text-anchor="middle" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="${m.color}">${esc(fit(m.brand, 18))}</text>
+  <text x="150" y="190" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" fill="#333">${esc(m.generic)}</text>
+  <text x="150" y="216" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#555">${esc(m.strength)} · ${esc(m.pack)}</text>
+  <text x="150" y="244" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="${m.color}">Rx</text>`;
+}
+
+// a small glass vial with a rubber top
+function vial(m) {
+  return `
+  <rect x="122" y="48" width="56" height="22" rx="4" fill="${shade(m.color, -50)}"/>
+  <rect x="132" y="70" width="36" height="14" fill="#ccd1d1"/>
+  <rect x="104" y="84" width="92" height="160" rx="16" fill="${shade(m.color, 150)}" stroke="${shade(m.color, -10)}" stroke-width="2"/>
+  <rect x="104" y="124" width="92" height="80" fill="#fff"/>
+  <text x="150" y="152" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="${m.color}">${esc(fit(m.brand, 14))}</text>
+  <text x="150" y="172" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" fill="#333">${esc(m.strength)}</text>
+  <text x="150" y="192" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="700" fill="${m.color}">Rx</text>
+  <text x="150" y="266" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" fill="#333">${esc(fit(m.generic, 30))} · ${esc(m.pack)}</text>`;
+}
+
+const draw = { tablet: box, capsule: box, syrup: (m) => bottle(m), drops: (m) => bottle(m, true), gel: tube, inhaler, sachet, pads: pack, spray, pen, vial };
 
 for (const m of CATALOG) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 280" width="300" height="280">
