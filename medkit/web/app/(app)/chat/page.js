@@ -5,7 +5,7 @@ import { ArrowUp, Mic, Square, MapPin, Volume2, VolumeX, Loader2, Pill } from "l
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { getSocket, joinRoom } from "@/lib/socket";
-import { listenOnce, speak, stopSpeaking, speechSupported } from "@/lib/voice";
+import { listenOnce, speak, stopSpeaking, speechSupported, voiceEnabled, setVoiceEnabled } from "@/lib/voice";
 import { getChat, saveChat, newChatId } from "@/lib/chats";
 import { useLocation } from "@/lib/location";
 import MedicineCard from "@/components/MedicineCard";
@@ -106,6 +106,7 @@ function Chat() {
   };
   const taRef = useRef(null);
   voiceRef.current = voiceOn;
+  useEffect(() => setVoiceOn(voiceEnabled()), []); // same on/off as the rest of the app
   langRef.current = lang;
 
   // make sure every chat has an id in the URL; load it from history
@@ -266,7 +267,7 @@ function Chat() {
             <MapPin className="size-3" /> {nearest.name} · {nearest.distanceKm} km
           </span>
         )}
-        <button onClick={() => { if (voiceOn) stopSpeaking(); setVoiceOn(!voiceOn); }} title={voiceOn ? "Voice replies on" : "Voice replies off"}
+        <button onClick={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }} title={voiceOn ? "Voice replies on" : "Voice replies off"}
           className="ml-auto rounded-full p-2 text-white/40 transition hover:bg-white/5 hover:text-white">
           {voiceOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
         </button>

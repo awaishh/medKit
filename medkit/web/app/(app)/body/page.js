@@ -2,10 +2,10 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { Mic, Loader2, Sparkles, Siren, PhoneCall, Stethoscope, Pill, ShoppingBag, Trash2, Info, RotateCcw, Hand } from "lucide-react";
+import { Mic, Loader2, Sparkles, Siren, PhoneCall, Stethoscope, Pill, ShoppingBag, Trash2, Info, RotateCcw, Hand, Volume2, VolumeX } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { listenOnce, speak, speechSupported } from "@/lib/voice";
+import { listenOnce, speak, speechSupported, stopSpeaking, voiceEnabled, setVoiceEnabled } from "@/lib/voice";
 import { newChatId } from "@/lib/chats";
 import IntensitySlider from "@/components/IntensitySlider";
 import { cn } from "@/lib/utils";
@@ -33,9 +33,11 @@ export default function BodyCheck() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [list, setList] = useState([]);
+  const [voiceOn, setVoiceOn] = useState(true);
 
   const load = () => api("/api/symptoms").then(setList).catch(() => {});
-  useEffect(() => { load(); setCanTalk(speechSupported()); }, []);
+  useEffect(() => { load(); setCanTalk(speechSupported()); setVoiceOn(voiceEnabled()); return () => stopSpeaking(); }, []);
+  const toggleVoice = () => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); };
 
   function choose(p) { setPart(p); setResult(null); setError(""); }
 
@@ -89,6 +91,10 @@ export default function BodyCheck() {
           <p className="mt-1 flex items-center gap-1.5 text-sm text-white/45"><Hand className="size-3.5" /> Drag to turn · tap the exact spot</p>
         </div>
         <div className="absolute right-6 top-6 z-10 flex gap-2">
+          <button onClick={toggleVoice} title={voiceOn ? "Voice on: tap to mute" : "Voice off: tap to unmute"}
+            className="rounded-full border border-white/10 bg-black/40 p-2 text-white/60 transition hover:bg-white/10 hover:text-white">
+            {voiceOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+          </button>
           <Seg value={sex} onChange={(v) => { setSex(v); setPart(""); setResult(null); }} options={[["Female", "Female"], ["Male", "Male"]]} />
           <Seg value={view} onChange={setView} options={[["front", "Front"], ["back", "Back"]]} />
         </div>

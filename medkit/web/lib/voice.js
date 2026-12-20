@@ -29,7 +29,16 @@ let chain = Promise.resolve();
 let current = null;
 let generation = 0;
 
+// one voice on/off setting for the whole app (chat, body check, order updates), kept in the browser
+const VOICE_KEY = "medkit_voice";
+export const voiceEnabled = () => typeof window === "undefined" || localStorage.getItem(VOICE_KEY) !== "off";
+export function setVoiceEnabled(on) {
+  localStorage.setItem(VOICE_KEY, on ? "on" : "off");
+  if (!on) stopSpeaking();
+}
+
 export function speak(text, lang = "en-IN") {
+  if (!voiceEnabled()) return Promise.resolve();
   const gen = generation;
   const job = chain.then(() => (gen === generation ? play(text, lang) : null));
   chain = job.catch(() => {});
