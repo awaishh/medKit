@@ -3,14 +3,19 @@ import Link from "next/link";
 import { LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-/** medShop mark: the medicine bottle and capsule from the HealthCare Pharmacy logo. */
+/** medshop emblem (folded green cross). */
 export function RxMark({ className }) {
   return <img src="/logo-mark.png" alt="" aria-hidden className={cn("size-7 object-contain", className)} />;
 }
 
-/** The full HealthCare Pharmacy logo (bottle + name). */
+/** Emblem + the name "medshop" (sign-in page). */
 export function RxLogo({ className }) {
-  return <img src="/logo.png" alt="HealthCare Pharmacy" className={cn("h-9 w-auto object-contain", className)} />;
+  return (
+    <span className={cn("flex items-center gap-2.5", className)}>
+      <RxMark className="size-8" />
+      <span className="text-xl font-semibold tracking-tight text-rx-ink">medshop</span>
+    </span>
+  );
 }
 
 const tab = (active) =>

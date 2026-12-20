@@ -48,7 +48,7 @@ export default function OwnerSignIn() {
       <header className="border-b border-rx-line bg-rx-card">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-2.5 px-6 text-rx-primary">
           <RxLogo />
-          
+          <span className="ml-2 rounded-full bg-rx-variant px-2.5 py-0.5 text-xs font-medium text-rx-muted">Pharmacy Partner Portal</span>
         </div>
       </header>
 
