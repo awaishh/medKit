@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ShieldCheck, Mail, Lock, Eye, EyeOff, ArrowRight, Loader2, Info } from "lucide-react";
+import { ShieldCheck, Mail, Lock, Eye, EyeOff, ArrowRight, Loader2, Info, BellRing, PackageCheck, Bike } from "lucide-react";
 import { RxLogo } from "@/components/RxHeader";
+import { PharmacyScene, PillsBackdrop } from "@/components/Illustrations";
 import { api, getSession, saveSession } from "@/lib/api";
 
 // demo owner accounts created by medShop's setup script (password 123456)
@@ -52,8 +53,23 @@ export default function OwnerSignIn() {
         </div>
       </header>
 
-      <main className="flex flex-1 items-center justify-center px-6 py-12">
-        <section aria-labelledby="owner-login-heading" className="flex w-full max-w-md flex-col gap-6 rounded-md border border-rx-line bg-rx-card p-8">
+      <main className="relative flex flex-1 items-center justify-center overflow-hidden px-6 py-12">
+        <PillsBackdrop className="pointer-events-none absolute inset-0 size-full" />
+        <div className="relative grid w-full max-w-6xl items-center gap-12 lg:grid-cols-[1.1fr_1fr]">
+        {/* illustration and what the portal does */}
+        <aside className="hidden flex-col gap-6 lg:flex">
+          <PharmacyScene className="w-full max-w-[520px]" />
+          <div className="max-w-[480px]">
+            <h2 className="text-2xl font-bold tracking-tight text-rx-ink">Every medkit order, one simple checklist</h2>
+            <ul className="mt-4 flex flex-col gap-3 text-sm text-rx-muted">
+              <li className="flex items-start gap-3"><span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-rx-variant text-rx-primary"><BellRing className="size-4" /></span><span><b className="font-semibold text-rx-ink">Orders arrive live</b>, with a sound and a 4-minute countdown to answer.</span></li>
+              <li className="flex items-start gap-3"><span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-rx-variant text-rx-primary"><PackageCheck className="size-4" /></span><span><b className="font-semibold text-rx-ink">Stock stays in sync</b>: every item shows your count, and accepted orders reduce it.</span></li>
+              <li className="flex items-start gap-3"><span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-rx-variant text-rx-primary"><Bike className="size-4" /></span><span><b className="font-semibold text-rx-ink">Delivery is booked for you</b>: a medbook rider picks the order up from your counter.</span></li>
+            </ul>
+          </div>
+        </aside>
+
+        <section aria-labelledby="owner-login-heading" className="mx-auto flex w-full max-w-md flex-col gap-6 rounded-md border border-rx-line bg-rx-card p-8 shadow-[0_8px_30px_rgba(0,69,52,0.08)]">
           <header className="flex flex-col gap-2">
             <div className="inline-flex items-center gap-2 text-rx-primary">
               <ShieldCheck className="size-5" />
@@ -108,6 +124,7 @@ export default function OwnerSignIn() {
             <p className="text-xs text-rx-muted">Owner accounts are provisioned by the medShop administrator. Each account sees only its own pharmacy.</p>
           </footer>
         </section>
+        </div>
       </main>
     </div>
   );

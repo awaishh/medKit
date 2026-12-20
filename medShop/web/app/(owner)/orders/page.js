@@ -1,11 +1,13 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Search, Clock, CheckCircle2, XCircle, TimerOff, Bike, MapPin, Loader2, Inbox, Check, PackageCheck, Phone } from "lucide-react";
+import { Search, Clock, CheckCircle2, XCircle, TimerOff, Bike, MapPin, Loader2, Check, PackageCheck, Phone } from "lucide-react";
 import { api, getSession, getSocket } from "@/lib/api";
 import { useOwner } from "@/lib/useOwner";
 import { rupees } from "@/lib/catalog";
 import { cn } from "@/lib/utils";
+import { OrdersArt, EmptyOrdersArt } from "@/components/Illustrations";
 
+const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; };
 const statusOf = (r) => (r.state === "PENDING" ? "pending" : ["ACCEPTED", "CONFIRMED"].includes(r.state) ? "available" : r.state === "DECLINED" ? "declined" : "missed");
 const isToday = (iso) => new Date(iso).toDateString() === new Date().toDateString();
 const time = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -96,12 +98,15 @@ export default function OrderChecklist() {
       {toast && <div role="status" className="rx-fade fixed left-1/2 top-20 z-50 -translate-x-1/2 rounded-md bg-rx-ink px-4 py-2.5 text-sm text-white shadow-lg">{toast}</div>}
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-6 py-12">
-        <div className="flex flex-col justify-between gap-3 md:flex-row md:items-end">
-          <div className="flex flex-col gap-1">
+        {/* welcome banner */}
+        <div className="relative flex items-center justify-between gap-6 overflow-hidden rounded-md border border-rx-line bg-gradient-to-r from-[#e3f4ec] via-[#eef8f3] to-rx-card px-8 py-7">
+          <div className="flex max-w-xl flex-col gap-2">
+            {shop && <span className="text-xs font-medium uppercase tracking-wider text-rx-primary">{greeting()}, {shop.name}</span>}
             <h1 className="text-[28px] font-bold leading-9 tracking-[-0.25px]">Customer Orders &amp; Availability Checklist</h1>
-            <p className="text-sm text-rx-muted">Review incoming medKit orders and tick each one once the medicines are confirmed available for the customer.</p>
+            <p className="text-sm text-rx-muted">Review incoming medkit orders and tick each one once the medicines are confirmed available for the customer.</p>
+            {shop && <p className="mt-1 flex items-center gap-1.5 text-xs text-rx-muted"><MapPin className="size-3.5" /> {shop.address}</p>}
           </div>
-          {shop && <p className="flex items-center gap-1.5 text-xs text-rx-muted"><MapPin className="size-3.5" /> {shop.address}</p>}
+          <OrdersArt className="hidden h-36 w-auto shrink-0 md:block" />
         </div>
 
         <section aria-label="Order summary metrics" className="grid grid-cols-1 items-stretch gap-6 md:grid-cols-3">
@@ -130,7 +135,7 @@ export default function OrderChecklist() {
             shown.map((r) => <OrderCard key={r.requestId} r={r} shop={shop} now={now} busy={busy[r.requestId]} fresh={fresh[r.requestId]} onAnswer={answer} />)
           ) : (
             <div className="flex flex-col items-center gap-3 rounded-md border border-rx-line bg-rx-card p-12 text-center">
-              <Inbox className="size-9 text-rx-muted" />
+              <EmptyOrdersArt className="h-28 w-auto" />
               <h2 className="text-lg font-semibold">{orders.length ? "No orders match" : "No orders yet"}</h2>
               <p className="max-w-md text-sm text-rx-muted">{orders.length ? "Try another filter or search." : "When a medKit patient nearby orders a medicine, it appears here instantly with a sound. Keep this tab open."}</p>
             </div>
